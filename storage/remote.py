@@ -32,7 +32,7 @@ from urllib.request import Request, urlopen
 
 API = "https://api.github.com"
 #: Fields that change on every scan and say nothing about the bets themselves.
-_VOLATILE_FIELDS = ("last_seen_on_board",)
+_VOLATILE_FIELDS = ("last_seen_on_board", "last_seen")
 #: Seconds between pushes that carry only volatile changes.
 QUIET_PUSH_INTERVAL_S = 15 * 60
 #: Seconds between pushes of any kind (several picks logged in one scan
@@ -53,6 +53,19 @@ _state = globals().get("_state") or {
 # --------------------------------------------------------------------------
 # configuration
 # --------------------------------------------------------------------------
+#: The agent's paper record (agent_picks.json) is kept beside the ledger in the
+#: same repo, with its own state so the two files never share a sha or a timer.
+PAPER_STATUS = globals().get("PAPER_STATUS") or {
+    "configured": False, "restored_rows": None, "last_push_at": None, "last_error": None,
+    "last_error_at": None, "pending": False}
+_paper_state = globals().get("_paper_state") or {
+    "restored_for": None, "sha": None, "material": None, "last_push": 0.0, "last_quiet_push": 0.0}
+
+
+def _chan(paper: bool):
+    return (_paper_state, PAPER_STATUS) if paper else (_state, STATUS)
+
+
 def _secret(name: str) -> Optional[str]:
     v = os.environ.get(name.upper())
     if v:
@@ -71,16 +84,21 @@ def _secret(name: str) -> Optional[str]:
     return None
 
 
-def config() -> Optional[dict]:
+def config(paper: bool = False) -> Optional[dict]:
+    status = _chan(paper)[1]
     repo, token = _secret("ledger_github_repo"), _secret("ledger_github_token")
     if not repo or not token or "/" not in repo:
-        STATUS["configured"] = False
+        status["configured"] = False
         return None
-    STATUS["configured"] = True
+    status["configured"] = True
+    path = (_secret("ledger_github_path") or "picks.json").strip().lstrip("/")
+    if paper:
+        # optional agent_ledger_github_path; otherwise agent_picks.json in the ledger's folder
+        folder = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
+        path = (_secret("agent_ledger_github_path") or (folder + "agent_picks.json")).strip().lstrip("/")
     return {
-        "repo": repo.strip(), "token": token.strip(),
-        "path": (_secret("ledger_github_path") or "picks.json").strip().lstrip("/"),
-        "branch": (_secret("ledger_github_branch") or "main").strip(),
+        "repo": repo.strip(), "token": token.strip(), "path": path,
+        "branch": (_secret("ledger_github_branch") or "main").strip(), "paper": paper,
     }
 
 
@@ -109,7 +127,7 @@ def _http(method: str, url: str, token: str, body: Optional[dict] = None, timeou
         return 0, {"message": type(ex).__name__}
 
 
-def _fail(what: str, status: int, payload) -> None:
+def _fail(what: str, status: int, payload, STATUS: dict = STATUS) -> None:
     msg = (payload or {}).get("message") if isinstance(payload, dict) else None
     hint = {401: "token rejected", 403: "token lacks access", 404: "repo, branch or file not found",
             409: "conflict", 422: "conflict", 0: "network error"}.get(status, "")
@@ -123,11 +141,12 @@ def _contents_url(cfg: dict) -> str:
 
 def _fetch(cfg: dict):
     """Return (rows_or_None, sha_or_None, found). rows is None on any failure."""
+    STATUS = _chan(bool(cfg.get("paper")))[1]
     status, payload = _http("GET", f"{_contents_url(cfg)}?ref={cfg['branch']}", cfg["token"])
     if status == 404:
         return [], None, False
     if status != 200 or not isinstance(payload, dict):
-        _fail("Reading the stored ledger", status, payload)
+        _fail("Reading the stored ledger", status, payload, STATUS)
         return None, None, False
     sha = payload.get("sha")
     content = payload.get("content") or ""
@@ -135,7 +154,7 @@ def _fetch(cfg: dict):
         # Files over 1 MB come back without content; the blob endpoint has it.
         status2, blob = _http("GET", payload["git_url"], cfg["token"])
         if status2 != 200 or not isinstance(blob, dict):
-            _fail("Reading the stored ledger", status2, blob)
+            _fail("Reading the stored ledger", status2, blob, STATUS)
             return None, sha, True
         content = blob.get("content") or ""
     try:
@@ -156,14 +175,15 @@ def material_fingerprint(picks: List[dict]) -> str:
     return hashlib.sha256(json.dumps(slim, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
-def restore_if_needed(path: str, local_rows: Optional[int]) -> Optional[List[dict]]:
+def restore_if_needed(path: str, local_rows: Optional[int], paper: bool = False) -> Optional[List[dict]]:
     """Once per process: if the local ledger is missing or empty, return the
     stored rows so the caller can write them. Returns None when there is
     nothing to restore (not configured, local already has rows, fetch failed,
     or nothing stored yet)."""
+    _state, STATUS = _chan(paper)
     if _state["restored_for"] == path:
         return None
-    cfg = config()
+    cfg = config(paper)
     if cfg is None:
         _state["restored_for"] = path
         return None
@@ -188,13 +208,19 @@ def restore_if_needed(path: str, local_rows: Optional[int]) -> Optional[List[dic
     return rows
 
 
-def after_save(picks: List[dict], force: bool = False) -> bool:
+def restore_settled(path: str, paper: bool = False) -> bool:
+    """True once restore_if_needed has an answer for this file (or sync is off)."""
+    return _chan(paper)[0]["restored_for"] == path
+
+
+def after_save(picks: List[dict], force: bool = False, paper: bool = False) -> bool:
     """Push the ledger if it changed enough to be worth a commit.
 
     Returns True when a push happened. Never raises: the local save has
     already succeeded and must not be undone by a network problem.
     """
-    cfg = config()
+    _state, STATUS = _chan(paper)
+    cfg = config(paper)
     if cfg is None:
         return False
     now = time.time()
@@ -209,7 +235,7 @@ def after_save(picks: List[dict], force: bool = False) -> bool:
             return False
     body_text = json.dumps(picks, indent=2, default=str)
     for attempt in range(2):
-        body = {"message": f"ledger: {len(picks)} picks", "branch": cfg["branch"],
+        body = {"message": f"{'paper record' if paper else 'ledger'}: {len(picks)} picks", "branch": cfg["branch"],
                 "content": base64.b64encode(body_text.encode("utf-8")).decode("ascii")}
         if _state["sha"]:
             body["sha"] = _state["sha"]
@@ -227,15 +253,16 @@ def after_save(picks: List[dict], force: bool = False) -> bool:
             if sha:
                 _state["sha"] = sha
                 continue
-        _fail("Saving the ledger copy", status, payload)
+        _fail("Saving the ledger copy", status, payload, STATUS)
         STATUS["pending"] = True
         return False
     return False
 
 
-def describe_status() -> str:
-    """One line for the Ledger tab, or "" when the feature is off."""
-    if not STATUS.get("configured") and config() is None:
+def describe_status(paper: bool = False) -> str:
+    """One line for the Ledger tab (or the Desk), or "" when the feature is off."""
+    STATUS = _chan(paper)[1]
+    if not STATUS.get("configured") and config(paper) is None:
         return ""
     parts = []
     if STATUS.get("restored_rows"):
@@ -247,10 +274,13 @@ def describe_status() -> str:
         parts.append("nothing saved yet this session")
     if STATUS.get("last_error"):
         parts.append("PROBLEM: " + STATUS["last_error"])
-    return "Ledger copy in GitHub: " + " · ".join(parts)
+    return ("Paper record copy in GitHub: " if paper else "Ledger copy in GitHub: ") + " · ".join(parts)
 
 
 def _reset_for_tests() -> None:
     _state.update(restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0)
     STATUS.update(configured=False, restored_rows=None, last_push_at=None, last_error=None,
                   last_error_at=None, pending=False)
+    _paper_state.update(restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0)
+    PAPER_STATUS.update(configured=False, restored_rows=None, last_push_at=None, last_error=None,
+                        last_error_at=None, pending=False)

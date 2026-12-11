@@ -1,0 +1,182 @@
+"""The agent's paper record is kept beside the ledger in the private GitHub
+repo, so a hosted restart does not wipe it. Also: a refused Odds API key is
+reported in plain words. In-memory stand-ins; no network.
+"""
+import base64
+import datetime as dt
+import json
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from apis import odds as odds_api  # noqa: E402
+from calc import desk as D  # noqa: E402
+from storage import agent_ledger as L  # noqa: E402
+from storage import picks as picks_store  # noqa: E402
+from storage import remote  # noqa: E402
+
+FAILS = 0
+TOKEN = "tok_SECRET_do_not_print"
+
+
+def check(name, cond, detail=""):
+    global FAILS
+    if not cond:
+        FAILS += 1
+    print(f"  [{'PASS' if cond else 'FAIL'}] {name}" + (f" -- {detail}" if detail else ""))
+
+
+class FakeRepo:
+    """GET/PUT /repos/{repo}/contents/{path} for any number of files."""
+
+    def __init__(self, files=None):
+        self.files = {k: {"rows": v, "sha": "sha0"} for k, v in (files or {}).items()}
+        self.puts = []
+        self.fail = False
+
+    def __call__(self, method, url, token, body=None, timeout=12.0):
+        if self.fail:
+            return 0, {"message": "URLError"}
+        name = url.split("/contents/", 1)[1].split("?")[0]
+        f = self.files.get(name)
+        if method == "GET":
+            if f is None:
+                return 404, {"message": "Not Found"}
+            return 200, {"sha": f["sha"], "content": base64.b64encode(json.dumps(f["rows"]).encode()).decode()}
+        if f is not None and body.get("sha") != f["sha"]:
+            return 409, {"message": "sha mismatch"}
+        self.puts.append(name)
+        sha = f"sha{len(self.puts)}"
+        self.files[name] = {"rows": json.loads(base64.b64decode(body["content"]).decode()), "sha": sha}
+        return 200, {"content": {"sha": sha}}
+
+
+def edge(event="g1", label="Under 5.5", price=-115, start_in_h=3.0, units=1.0):
+    now = dt.datetime(2026, 12, 11, 18, 0, tzinfo=dt.timezone.utc)
+    return {"event_id": event, "matchup": "A @ B", "market": "totals", "side_label": label, "point": 5.5,
+            "price": price, "book": "Bovada", "fair_prob": 0.55, "book_implied": 0.535, "_sport": "nhl",
+            "status_state": "pre", "start_utc": (now + dt.timedelta(hours=start_in_h)).isoformat(), "agent_pick": True,
+            "capper": {"units": units, "confidence": 4, "reads": {"rest": "supports"}, "steps": []}}, now
+
+
+def setup(fake, secrets=None):
+    remote._reset_for_tests()
+    remote._http = fake
+    s = {"ledger_github_repo": "me/edge-data", "ledger_github_token": TOKEN} if secrets is None else secrets
+    remote._secret = lambda name: s.get(name)
+
+
+def stored(i):
+    return {"id": f"old{i}", "event_id": f"old-g{i}", "market": "h2h", "selection": f"Team {i}", "status": "win",
+            "price_american": -110, "risk_units": 1.0, "source": L.SOURCE, "created_at": "2026-12-01T00:00:00+00:00"}
+
+
+def test_sync():
+    tmp = tempfile.mkdtemp()
+    path = os.path.join(tmp, "agent_picks.json")
+    real = (L.default_path, picks_store._default_path, remote._http, remote._secret)
+    L.default_path = lambda: path
+    picks_store._default_path = lambda: os.path.join(tmp, "picks.json")
+    try:
+        print("== where the copy lives")
+        setup(FakeRepo())
+        check("beside the ledger by default", remote.config(paper=True)["path"] == "agent_picks.json"
+              and remote.config()["path"] == "picks.json")
+        setup(FakeRepo(), {"ledger_github_repo": "me/r", "ledger_github_token": TOKEN, "ledger_github_path": "edge/picks.json"})
+        check("in the ledger's folder when it has one", remote.config(paper=True)["path"] == "edge/agent_picks.json")
+        setup(FakeRepo(), {"ledger_github_repo": "me/r", "ledger_github_token": TOKEN, "agent_ledger_github_path": "x/paper.json"})
+        check("or wherever the optional secret says", remote.config(paper=True)["path"] == "x/paper.json")
+
+        print("== a restart with a stored record")
+        fake = FakeRepo({"agent_picks.json": [stored(1), stored(2)], "picks.json": [{"id": "real"}]})
+        setup(fake)
+        got = L.list_picks(path)
+        check("the stored picks come back", [p["id"] for p in got] == ["old1", "old2"], str(got)[:120])
+        check("the real ledger's copy was not read as the paper record", all(p.get("source") == L.SOURCE for p in got))
+        e, now = edge()
+        check("a new pick is added on top", L.log_card([e], path=path, now=now) == 1 and len(L.list_picks(path)) == 3)
+        check("and pushed to the paper file only", fake.puts == ["agent_picks.json"] and len(fake.files["agent_picks.json"]["rows"]) == 3
+              and fake.files["picks.json"]["rows"] == [{"id": "real"}], str(fake.puts))
+        check("status line says so", "restored 2 picks" in remote.describe_status(paper=True)
+              and remote.describe_status(paper=True).startswith("Paper record"), remote.describe_status(paper=True))
+        check("the ledger's own status is untouched", remote.STATUS["restored_rows"] is None and remote._state["sha"] is None)
+        again, _ = edge()
+        n_puts = len(fake.puts)
+        L.log_card([again], path=path, now=now + dt.timedelta(minutes=5))
+        check("a repeat scan does not write a commit", len(fake.puts) == n_puts, str(fake.puts))
+
+        print("== the stored copy cannot be read at start")
+        os.remove(path)
+        fake = FakeRepo({"agent_picks.json": [stored(1), stored(2), stored(3)]})
+        fake.fail = True
+        setup(fake)
+        e2, now = edge(event="g9")
+        check("nothing is recorded while the answer is unknown", L.log_card([e2], path=path, now=now) == 0 and not os.path.exists(path))
+        check("the problem is reported", "PROBLEM" in remote.describe_status(paper=True), remote.describe_status(paper=True))
+        fake.fail = False
+        check("next scan restores first, then adds", L.log_card([e2], path=path, now=now) == 1 and len(L.list_picks(path)) == 4)
+        check("so the stored record only grows", len(fake.files["agent_picks.json"]["rows"]) == 4)
+
+        print("== first run, nothing stored yet")
+        os.remove(path)
+        fake = FakeRepo()
+        setup(fake)
+        e3, now = edge(event="g10")
+        check("the first pick creates the file in the repo", L.log_card([e3], path=path, now=now) == 1
+              and len(fake.files["agent_picks.json"]["rows"]) == 1)
+
+        print("== without the secrets (a local machine)")
+        os.remove(path)
+        fake = FakeRepo({"agent_picks.json": [stored(1)]})
+        setup(fake, {})
+        e4, now = edge(event="g11")
+        check("picks are recorded locally and nothing is sent", L.log_card([e4], path=path, now=now) == 1 and fake.puts == []
+              and len(L.list_picks(path)) == 1 and remote.describe_status(paper=True) == "")
+
+        print("== a file that is not the paper record")
+        setup(FakeRepo({"agent_picks.json": [stored(1)]}))
+        other = os.path.join(tmp, "scratch.json")
+        e5, now = edge(event="g12")
+        check("is never synced", L.log_card([e5], path=other, now=now) == 1 and len(L.list_picks(other)) == 1)
+        check("the token is not in any status text", TOKEN not in json.dumps(remote.PAPER_STATUS) + remote.describe_status(paper=True))
+    finally:
+        L.default_path, picks_store._default_path, remote._http, remote._secret = real
+        remote._reset_for_tests()
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_shipped_backtest():
+    print("== backtest copy in the repo")
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    shipped = D.backtest_picks(os.path.join(here, "data", "agent_backtest"))
+    r = D.record(shipped)
+    check("the shipped copy has graded picks", r["n"] > 300 and r["wins"] + r["losses"] + r["pushes"] == r["n"], str(r["n"]))
+    check("each has what the Desk draws", all(p["day"] and p["dec"] > 1 and p["label"] and p["sport"] for p in shipped))
+    check("the checks table can be built from it", len(D.checks_table(shipped)) > 5)
+
+
+def test_refused_key():
+    print("== a refused Odds API key")
+    saved = dict(odds_api.FETCH_PROBLEMS)
+    try:
+        odds_api.FETCH_PROBLEMS.clear()
+        check("no problems, no message", odds_api.describe_fetch_problems() == "")
+        odds_api.FETCH_PROBLEMS["/sports/x/odds"] = {"age_s": None, "error": "HTTPError 401", "served": False,
+                                                    "key_refused": "API key is deactivated."}
+        msg = odds_api.describe_fetch_problems()
+        check("is said in plain words with the API's reason", "refusing this app's key" in msg and "deactivated" in msg, msg)
+        odds_api.FETCH_PROBLEMS["/sports/x/odds"] = {"age_s": 99999.0, "error": "URLError", "served": False, "key_refused": None}
+        check("an ordinary outage keeps the old wording", odds_api.describe_fetch_problems().startswith("Odds feed problem."))
+    finally:
+        odds_api.FETCH_PROBLEMS.clear()
+        odds_api.FETCH_PROBLEMS.update(saved)
+
+
+if __name__ == "__main__":
+    test_sync()
+    test_shipped_backtest()
+    test_refused_key()
+    print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
+    sys.exit(1 if FAILS else 0)

@@ -6,8 +6,13 @@ behind it. Nothing in it is a bet the user placed: it exists so the agent's
 record is measured rather than claimed.
 
 It is a separate file (agent_picks.json, gitignored) and reuses the grading in
-storage.picks by passing its own path. It is never the app ledger, so
-storage.picks does not sync it to the remote ledger repository.
+storage.picks by passing its own path.
+
+On the hosted app the disk is wiped on every restart, so when the GitHub
+ledger secrets are set a copy is kept beside the real ledger in the same
+private repo (storage.remote, paper channel). It is pulled back on start and
+pushed after a pick is added or graded. Without the secrets, as on a local
+machine, none of that runs.
 
 Rules, chosen so the record cannot flatter the agent:
   - one row per game market (event, market, line, player): the first pick wins.
@@ -32,8 +37,61 @@ def default_path() -> str:
     return os.path.join(here, "agent_picks.json")
 
 
+def _synced(file_path: str) -> bool:
+    try:
+        return os.path.abspath(file_path) == os.path.abspath(default_path())
+    except (OSError, ValueError):
+        return False
+
+
+def _restore(file_path: str) -> bool:
+    """Bring the stored copy back onto a fresh disk. Returns False while the
+    answer is still unknown (sync is on but the stored copy could not be read):
+    nothing may be written then, or the next push would replace the stored
+    record with a shorter one."""
+    if not _synced(file_path):
+        return True
+    try:
+        from storage import remote
+        if remote.restore_settled(file_path, paper=True):
+            return True
+        try:
+            local_rows = len(picks_store._load_for_write(file_path))
+        except picks_store.LedgerUnavailable:
+            return False
+        rows = remote.restore_if_needed(file_path, local_rows, paper=True)
+        if rows:
+            picks_store._save(file_path, rows)
+        return remote.restore_settled(file_path, paper=True)
+    except Exception as ex:  # never let storage sync break the page
+        try:
+            from storage import remote
+            remote.PAPER_STATUS["last_error"] = f"Restore failed ({type(ex).__name__})"
+        except Exception:
+            pass
+        return False
+
+
+def _push(file_path: str) -> None:
+    if not _synced(file_path):
+        return
+    try:
+        from storage import remote
+        if remote.config(paper=True) is None or not remote.restore_settled(file_path, paper=True):
+            return
+        remote.after_save(picks_store._load_for_write(file_path), paper=True)
+    except Exception as ex:
+        try:
+            from storage import remote
+            remote.PAPER_STATUS["last_error"] = f"Save to GitHub failed ({type(ex).__name__})"
+        except Exception:
+            pass
+
+
 def list_picks(path: Optional[str] = None) -> List[dict]:
-    return picks_store.list_picks(path or default_path())
+    file_path = path or default_path()
+    _restore(file_path)
+    return picks_store.list_picks(file_path)
 
 
 def _started(e: dict, now: datetime) -> bool:
@@ -103,7 +161,7 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     now = now or datetime.now(timezone.utc)
     now_iso = now.isoformat(timespec="seconds")
     taken = [e for e in (edges or []) if e.get("agent_pick") and float((e.get("capper") or {}).get("units") or 0) > 0]
-    if not taken:
+    if not taken or not _restore(file_path):
         return 0
     existing = picks_store.list_picks(file_path)
     slots = {picks_store._market_slot(p): p for p in existing}
@@ -126,6 +184,8 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     if touched and not new:
         # keep last_seen fresh without rewriting on every scan: once a minute is plenty
         _touch(file_path, {id_: now_iso for id_ in (p.get("id") for p in slots.values()) if id_}, existing)
+    if new or touched:
+        _push(file_path)
     return new
 
 
@@ -145,7 +205,12 @@ def _touch(file_path: str, seen: dict, before: List[dict]) -> None:
 
 def settle(path: Optional[str] = None) -> int:
     """Grade finished games. Returns how many rows were settled."""
+    file_path = path or default_path()
+    if not _restore(file_path):
+        return 0
     try:
-        return picks_store.auto_settle(path=path or default_path())
+        n = picks_store.auto_settle(path=file_path)
     except Exception:
         return 0
+    _push(file_path)
+    return n

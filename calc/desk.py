@@ -209,8 +209,13 @@ def from_backtest(b: dict) -> dict:
 def backtest_picks(folder: Optional[str] = None) -> List[dict]:
     """Every graded pick from the saved walk-forward runs, oldest first."""
     if folder is None:
+        # The runs are written to the local cache, which is not in the repo.
+        # tools/export_agent_backtest.py saves a slim copy under data/ so the
+        # hosted app has the same record; a fresh local run wins when present.
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         folder = os.path.join(here, ".odds_cache", "wf_agent")
+        if not glob.glob(os.path.join(folder, "*.json")):
+            folder = os.path.join(here, "data", "agent_backtest")
     out: List[dict] = []
     for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
         try:

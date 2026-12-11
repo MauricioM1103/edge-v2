@@ -2236,7 +2236,13 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         )
         return []
     if not odds_games:
-        html('<div class="hint">Agent is waiting on Pinnacle odds (used as the fair-prob reference).</div>')
+        # Say why when the feed itself failed: a dead key used to read as "waiting".
+        _why = odds_api.describe_fetch_problems()
+        if _why:
+            print("[edge] " + _why, flush=True)  # server log
+            html(f'<div class="hint err">{_esc_scan(_why)}</div>')
+        else:
+            html('<div class="hint">Agent is waiting on Pinnacle odds (used as the fair-prob reference).</div>')
         return []
     kalshi_markets_by_sport = kalshi_markets_by_sport or {}
     espn_events_by_sport = espn_events_by_sport or {}

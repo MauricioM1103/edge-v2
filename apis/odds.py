@@ -153,6 +153,11 @@ def describe_fetch_problems() -> str:
     items = fetch_problems()
     if not items:
         return ""
+    refused = next((it for it in items if it.get("key_refused")), None)
+    if refused and not any(it.get("served") for it in items):
+        why = f' The Odds API says: "{refused["key_refused"]}".' if isinstance(refused["key_refused"], str) else ""
+        return ("The Odds API is refusing this app's key, so no odds can load and there is nothing to scan."
+                + why + " Check the plan and payment on the-odds-api.com, or put a working key in the app's secrets.")
     parts = []
     for it in items:
         name = it["path"].strip("/").replace("sports/", "").replace("/odds", "") or it["path"]
@@ -222,6 +227,17 @@ def _get(path, params, cache_ttl: int = 0, historical: bool = False):
         # record the failure so the Board can say what it is showing.
         age = _cache_age_s(cache_url)
         err = type(ex).__name__ + (f" {getattr(ex, 'code', '')}".rstrip())
+        refused = None
+        if getattr(ex, "code", None) in (401, 403):
+            # The key itself is rejected (cancelled plan, failed payment, typo).
+            # Keep the API's own sentence; it never contains the key.
+            refused = True
+            try:
+                msg = (json.loads(ex.read() or b"{}") or {}).get("message")
+                if isinstance(msg, str) and msg.strip() and key not in msg:
+                    refused = msg.strip()[:160]
+            except Exception:
+                pass
         if historical:
             return _cache_read(cache_url, ttl=-1)
         if getattr(ex, "code", None) in (404, 422):
@@ -233,9 +249,9 @@ def _get(path, params, cache_ttl: int = 0, historical: bool = False):
         if age is not None and age <= MAX_STALE_FALLBACK_S:
             stale = _cache_read(cache_url, ttl=-1)
             if stale is not None:
-                FETCH_PROBLEMS[path] = {"age_s": age, "error": err, "served": True}
+                FETCH_PROBLEMS[path] = {"age_s": age, "error": err, "served": True, "key_refused": refused}
                 return stale
-        FETCH_PROBLEMS[path] = {"age_s": age, "error": err, "served": False}
+        FETCH_PROBLEMS[path] = {"age_s": age, "error": err, "served": False, "key_refused": refused}
         return None
 
 

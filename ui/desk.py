@@ -386,14 +386,27 @@ def render_desk(settings: dict):
         html(ruler_html(D.record(paper), "Live paper record", "every pick, logged before the game"))
     with right:
         html(ruler_html(D.record(backtest), "Backtest", "walk-forward, Sep to Dec, two seasons"))
+    try:
+        from storage import remote as _remote
+        _rs = _remote.describe_status(paper=True)
+    except Exception:
+        _rs = ""
+    if _rs:
+        html(f'<div class="hint{" err" if "PROBLEM" in _rs else ""}">{esc(_rs)}</div>')
 
     tab_card, tab_passed, tab_record = st.tabs([f"Today's card ({len(card)})", f"Passed on ({len(passed)})", "Record"])
     with tab_card:
         if card:
             html('<div class="tickets">' + "".join(ticket_html(e, unit_dollars, i + 1) for i, e in enumerate(card)) + "</div>")
         else:
-            msgs = "".join(m for m in (data.get("messages") or []) if "hint" in m)
-            html('<div class="desk-empty-card"><div class="dh3" role="heading" aria-level="3">No picks right now</div>'
+            all_msgs = [m for m in (data.get("messages") or []) if "hint" in m]
+            errs = "".join(m for m in all_msgs if "hint err" in m)
+            msgs = "".join(m for m in all_msgs if "hint err" not in m)
+            if errs:
+                html('<div class="desk-empty-card"><div class="dh3" role="heading" aria-level="3">No odds to read</div>'
+                     '<p>The agent could not look at any prices, so this is not a no-pick day: it has not judged the slate at all.</p></div>' + errs)
+            else:
+              html('<div class="desk-empty-card"><div class="dh3" role="heading" aria-level="3">No picks right now</div>'
                  '<p>The agent only takes a price between 1.60 and 2.05 that the sharp line gives 46% or better, '
                  'within 1.5 points of the sharp price, with recent form behind it. Nothing on this slate passes all of that. '
                  'A day with no picks is the rule working, not a fault.</p></div>' + msgs)
