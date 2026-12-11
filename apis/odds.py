@@ -208,6 +208,14 @@ def _get(path, params, cache_ttl: int = 0, historical: bool = False):
             except Exception:
                 pass
             FETCH_PROBLEMS.pop(path, None)
+            if not historical and isinstance(data, list):
+                # Keep each game's last pre-game snapshot for backtesting;
+                # the cache file above is overwritten on the next refresh.
+                try:
+                    from backtest import archive as _archive
+                    _archive.store(data)
+                except Exception:
+                    pass
             return data
     except (URLError, ValueError, TimeoutError, ConnectionError, OSError) as ex:
         # Fall back to the saved copy only while it is recent, and always

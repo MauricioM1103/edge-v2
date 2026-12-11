@@ -179,6 +179,10 @@ header[data-testid="stHeader"] [data-testid="stToolbarActions"] *,
 [data-testid="stExpandSidebarButton"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"],
 [data-testid="stStatusWidget"] button{ pointer-events:auto !important; }
 
+/* handicapper agent's one-line verdict under a pick */
+.side-cell .capper-note{ font-size:10.5px; color:var(--muted); line-height:1.35; margin-top:2px; }
+tr.pick-row.actionable .side-cell .capper-note{ color:var(--accent); }
+
 @media (max-width: 899px){
   .metric-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)) !important; }
   .metric-card{ padding:9px 12px !important; }

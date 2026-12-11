@@ -3,6 +3,8 @@
 
 # Pick ledger has personal data
 picks.json
+agent_picks.json
+agent_picks.backup-*.json
 
 # Persistent settings and local caches
 settings.json

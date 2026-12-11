@@ -172,6 +172,25 @@ ALLOW_IN_PLAY = False
 KALSHI_MAX_FAIR_GAP = 0.10
 
 
+def CLOCK():
+    """Current time. A function so tests can pin it."""
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc)
+
+
+def has_started(commence_time) -> bool:
+    """True once a game's start time has passed.
+
+    The odds feed is cached for up to an hour, so a game can kick off while
+    its pre-game prices are still the newest on disk. Comparing the quote's
+    timestamp with the start time does not catch that (the quote really was
+    taken before the start); only the clock does. With in-play pricing off,
+    a started game is not priced at all.
+    """
+    start = _ts(commence_time)
+    return start is not None and CLOCK() >= start
+
+
 def _ts(value):
     """Parse an Odds API timestamp ("2026-11-20T05:06:45Z") to aware UTC."""
     if not value:
@@ -652,6 +671,8 @@ def scan_kalshi_vs_pinnacle(
         # Pinnacle fair prob.
         pin_h, pin_a, pin_d, pin_updated = _book_h2h_prices(pin_game, "Pinnacle")
         _commence = pin_game.get("commence_time")
+        if not ALLOW_IN_PLAY and has_started(_commence):
+            continue
         if pin_h is None or pin_a is None:
             continue
         fair_draw = None
@@ -963,6 +984,7 @@ def scan_offshore_markets_vs_pinnacle(
                 hp = ap = dp = None
                 hpt = apt = None
                 hlabel = alabel = None
+                hk = ak = None        # Kalshi ticket details, when this book is Kalshi
                 _updated = _market_updated(b, m)
                 for o in (m.get("outcomes") or []):
                     price = o.get("price")
@@ -979,22 +1001,23 @@ def scan_offshore_markets_vs_pinnacle(
                     # h2h / h2h_h1 / spreads  -> team names
                     # totals / totals_h1      -> "Over" / "Under"
                     # btts                    -> "Yes" / "No"
+                    _k = o.get("_kalshi")
                     if name_l == "over":
-                        hp = price; hpt = point; hlabel = "Over"
+                        hp = price; hpt = point; hlabel = "Over"; hk = _k
                     elif name_l == "under":
-                        ap = price; apt = point; alabel = "Under"
+                        ap = price; apt = point; alabel = "Under"; ak = _k
                     elif name_l == "yes":
-                        hp = price; hlabel = "Yes"
+                        hp = price; hlabel = "Yes"; hk = _k
                     elif name_l == "no":
-                        ap = price; alabel = "No"
+                        ap = price; alabel = "No"; ak = _k
                     elif name_l == "draw":
                         dp = price
                     else:
                         which = _side_of(name, home_team, away_team, same_team)
                         if which == "home":
-                            hp = price; hpt = point; hlabel = home_team
+                            hp = price; hpt = point; hlabel = home_team; hk = _k
                         elif which == "away":
-                            ap = price; apt = point; alabel = away_team
+                            ap = price; apt = point; alabel = away_team; ak = _k
                 if hp is not None and ap is not None:
                     out[bk_title] = {
                         "home": hp, "away": ap, "draw": dp,
@@ -1002,10 +1025,13 @@ def scan_offshore_markets_vs_pinnacle(
                         "home_label": hlabel or "home",
                         "away_label": alabel or "away",
                         "updated": _updated,
+                        "home_k": hk, "away_k": ak,
                     }
         return out
 
     for g in pinnacle_games:
+        if not ALLOW_IN_PLAY and has_started(g.get("commence_time")):
+            continue
         for mk in markets:
             # h2h is normally handled by scan_kalshi_vs_pinnacle. We also handle it
             # here when the caller passes it in (used for sports without Kalshi
@@ -1064,13 +1090,24 @@ def scan_offshore_markets_vs_pinnacle(
             for side_key, fair_prob, label_fallback, point_key in _sides:
                 candidates = []
                 for bk_name, data in all_books.items():
-                    if bk_name.lower() not in shop_books_lower:
+                    is_kalshi = bk_name.lower() == "kalshi"
+                    # Kalshi is always shopped: it is the account the bets go on.
+                    if not is_kalshi and bk_name.lower() not in shop_books_lower:
                         continue
                     price = data.get(side_key)
                     if price is None:
                         continue
-                    if not _sharp_is_fresh(pin_entry.get("updated"), data.get("updated"), g.get("commence_time")):
+                    if not _sharp_is_fresh(pin_entry.get("updated"), data.get("updated"), g.get("commence_time"),
+                                           KALSHI_PRE_GAME_MAX_LAG_S if is_kalshi else PRE_GAME_MAX_LAG_S):
                         continue
+                    k_meta = data.get(f"{side_key}_k") if is_kalshi else None
+                    if is_kalshi:
+                        # Same guard as the moneyline scanner: a Kalshi market
+                        # trading 10+ points from the sharp fair is far more
+                        # likely a different bet or an empty book than a gift.
+                        _mid = (k_meta or {}).get("mid")
+                        if k_meta is None or (_mid is not None and abs(_mid - fair_prob) > KALSHI_MAX_FAIR_GAP):
+                            continue
                     # A spread or total is only the same bet at the same
                     # number. Books split on which side of a puck line or
                     # run line they hang (PIT +1.5 at one, PIT -1.5 at
@@ -1087,7 +1124,7 @@ def scan_offshore_markets_vs_pinnacle(
                     if imp is None:
                         continue
                     candidates.append({"book": bk_name, "price": price, "implied": imp,
-                                       "point": data.get(point_key)})
+                                       "point": data.get(point_key), "kalshi": k_meta})
                 if not candidates:
                     continue
                 best = min(candidates, key=lambda c: c["implied"])
@@ -1121,6 +1158,11 @@ def scan_offshore_markets_vs_pinnacle(
                     is_final=is_final, is_live=is_live,
                     three_way=fair_draw is not None,
                 )
+                # Kalshi's own price for this side, shown for comparison even
+                # when another book is the best price.
+                _kc = next((c for c in candidates if c.get("kalshi")), None)
+                _k = (_kc or {}).get("kalshi") or {}
+                _kt = _k.get("ticker") or ""
                 out.append({
                     "_sport": sport_key,
                     "event_id": g.get("id"),
@@ -1143,11 +1185,15 @@ def scan_offshore_markets_vs_pinnacle(
                     "edge_pct": edge * 100.0,
                     "kelly_frac": kf,
                     "stake_dollars": stake,
-                    # Kalshi not applicable for non-h2h markets.
-                    "kalshi_price_cents": None,
-                    "kalshi_implied": None,
-                    "kalshi_ticker": None,
-                    "kalshi_url": None,
+                    # Kalshi's line for this side, when it lists one. The
+                    # cost is the ask plus the taker fee; `kalshi_side` says
+                    # whether the ticket is a Yes or a No on that market.
+                    "kalshi_price_cents": _k.get("ask_cents"),
+                    "kalshi_fee_cents": _k.get("fee_cents"),
+                    "kalshi_implied": _kc["implied"] if _kc else None,
+                    "kalshi_ticker": _kt or None,
+                    "kalshi_side": _k.get("side"),
+                    "kalshi_url": (f"https://kalshi.com/markets/{_kt.lower()}" if _kt else None),
                     # Keep every candidate book so the quant breakdown can show
                     # the full probability ladder, not just the best price.
                     "candidates": candidates,
@@ -1314,6 +1360,8 @@ def scan_player_props_vs_pinnacle(
             return False
 
     for g in pinnacle_games:
+        if not ALLOW_IN_PLAY and has_started(g.get("commence_time")):
+            continue
         home_name = g.get("home_team")
         away_name = g.get("away_team")
         espn_ev = _find_espn_ev(espn_events_by_game, home_name, away_name)

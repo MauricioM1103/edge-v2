@@ -425,7 +425,16 @@ def live_test():
             pass
 
 
+def _pin_clock():
+    """Fixture games carry fixed dates; run the scanners as if it were
+    before all of them, so 'has this game started' depends on the test."""
+    import datetime as _dt
+    from calc import agent as _agent
+    _agent.CLOCK = lambda: _dt.datetime(2026, 10, 1, tzinfo=_dt.timezone.utc)
+
+
 if __name__ == "__main__":
+    _pin_clock()
     unit_tests()
     # The live section calls ESPN. EDGE_OFFLINE=1 (set by run_tests.py --offline
     # and by CI) skips it so the suite can run with no network.

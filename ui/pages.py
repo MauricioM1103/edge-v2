@@ -145,6 +145,22 @@ def load_kalshi_markets(sport_key: str):
         return []
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def load_kalshi_depth(ticker: str, side: str, ask_cents: float):
+    """Dollars on offer at a Kalshi market's quoted price (public order book)."""
+    return kalshi.depth_dollars(ticker, side, ask_cents)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def load_kalshi_lines(sport_key: str, market_keys: tuple):
+    """Kalshi's BTTS / spread / total markets for a sport: {market_key: [markets]}."""
+    try:
+        from apis import kalshi_lines
+        return kalshi_lines.fetch(sport_key, market_keys)
+    except Exception:
+        return {}
+
+
 @st.cache_data(ttl=45, show_spinner=False)
 def load_kalshi_balance():
     try:
@@ -1378,12 +1394,15 @@ def _render_credits_rail():
 # TAB 1 - Dashboard / Live Daily Slate
 # ============================================================================
 
-def render_dashboard(settings: dict):
+def render_dashboard(settings: dict, collect: bool = False):
     from ui import loading
     # KPI strip sits directly under the top bar. Its numbers come out of the
     # scan further down, so reserve the slot now and fill it when they exist.
+    # collect=True (the v3 Desk) runs the same fetch and scan without drawing
+    # the Board, and returns the scanned rows with the agent's verdicts.
     kpi_slot = st.empty()
-    kpi_slot.markdown(_kpi_strip_html("—", "—", "—", "—"), unsafe_allow_html=True)
+    if not collect:
+        kpi_slot.markdown(_kpi_strip_html("—", "—", "—", "—"), unsafe_allow_html=True)
 
     # Live-score auto-refresh. We rerun the whole dashboard on an interval
     # so ESPN score fetches (20s TTL) get a chance to pick up new goals /
@@ -1862,6 +1881,18 @@ def render_dashboard(settings: dict):
     # Sports + Markets filter row — now rendered IMMEDIATELY above the agent
     # board (not at the top of the page), so the Breaking News hero gets the
     # top-of-page real estate and the filter sits next to the thing it controls.
+    if collect:
+        loading.step(3)
+        rows = _render_agent_panel(
+            odds_games, kalshi_cash, settings,
+            kalshi_markets_by_sport=kalshi_markets_by_sport,
+            espn_events_by_sport=espn_events_by_sport,
+            pinnacle_games_by_sport=pinnacle_games_by_sport,
+            sports_list=sports_list, quiet=True, force_filter="handicapper",
+        ) or []
+        return {"rows": rows, "sports": list(sports_list), "date": picked_date, "is_today": is_today,
+                "games": sum(len(v) for v in pinnacle_games_by_sport.values()),
+                "messages": list(st.session_state.get("_desk_msgs") or [])}
     _new_sports, _new_markets = _render_board_filters_widget(
         all_available_sports, saved_board_sports, saved_board_markets, all_markets_opts,
     )
@@ -1892,7 +1923,8 @@ def render_dashboard(settings: dict):
         _open_picks = [p for p in top_picks if isinstance(p, dict)
                        and p.get("status_state") != "post"
                        and p.get("grade") not in ("win", "loss", "push")]
-        _tier_a_n = sum(1 for p in _open_picks if float(p.get("edge") or 0) >= picks_store.TIER_A_EDGE)
+        _tier_a_n = sum(1 for p in _open_picks if float(p.get("edge") or 0) >= picks_store.TIER_A_EDGE
+                        and not p.get("filtered_out"))
         _expo = sum(float(p.get("stake_dollars") or 0.0) for p in _open_picks)
         _expo_pct = (_expo / kalshi_cash * 100.0) if kalshi_cash else 0.0
         kpi_slot.markdown(_kpi_strip_html(
@@ -1966,7 +1998,7 @@ def render_dashboard(settings: dict):
                         sports_label=sp_label,
                     )
                     if result.get("ok"):
-                        actionable_n = sum(1 for p in top_picks if float(p.get("edge") or 0) > 0)
+                        actionable_n = sum(1 for p in top_picks if float(p.get("edge") or 0) > 0 or p.get("agent_pick"))
                         st.success(f"PNG snapshot posted ({actionable_n} actionable picks).")
                     else:
                         st.error(f"Discord post failed: {result.get('error') or 'unknown'}")
@@ -2101,8 +2133,22 @@ def _esc_scan(text: str) -> str:
 
 def _render_agent_panel(odds_games, kalshi_cash, settings,
                         kalshi_markets_by_sport=None, sports_list=None,
-                        espn_events_by_sport=None, pinnacle_games_by_sport=None):
-    """Agent edge-scanner — Kalshi (free) as the book, Pinnacle no-vig as fair."""
+                        espn_events_by_sport=None, pinnacle_games_by_sport=None,
+                        quiet: bool = False, force_filter: Optional[str] = None):
+    """Agent edge-scanner — Kalshi (free) as the book, Pinnacle no-vig as fair.
+
+    quiet=True scans and runs the pick filter but draws nothing: hints that
+    would have been drawn are kept in st.session_state["_desk_msgs"] and the
+    scanned rows are returned as soon as the filter has run.
+    """
+    if quiet:
+        _msgs: list = []
+        st.session_state["_desk_msgs"] = _msgs
+
+        def html(markup, *_a, **_k):
+            _msgs.append(markup)
+    else:
+        html = globals()["html"]
     saved_cfg = settings_store.load()
     # "The Board · Full Slate" header gets rendered AFTER the scan completes
     # so the count pill can show real numbers instead of a placeholder. The
@@ -2276,9 +2322,19 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         if want_h2h and not sp_kalshi:
             other_markets = ["h2h"] + other_markets
         if other_markets and callable(scan_other_fn):
+            # Kalshi lists BTTS, spreads and totals too. Add them to each
+            # matched game as one more book so they are shopped with the rest.
+            sp_lines = sp_pin
+            if sp_kalshi:
+                try:
+                    from apis import kalshi_lines
+                    sp_lines = kalshi_lines.attach(sp_pin, sp_kalshi, load_kalshi_lines(sp, tuple(other_markets)))
+                except Exception as _ex:
+                    sp_lines = sp_pin
+                    _scan_failures.append((sp, "Kalshi spread/total/BTTS prices", _ex))
             try:
                 other_edges = scan_other_fn(
-                    pinnacle_games=sp_pin,
+                    pinnacle_games=sp_lines,
                     bankroll_cash=kalshi_cash,
                     sport_key=sp,
                     markets=other_markets,
@@ -2439,6 +2495,174 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         grouped.values(),
         key=lambda e: (_pos_edge_tier(e), -float(e.get("fair_prob") or 0), -float(e.get("edge") or 0)),
     )
+
+    # Pick filter (Board menu). Positive-edge rows that fail the chosen
+    # filter are kept on the Board as watch rows with no stake, so they are
+    # neither funded nor auto-logged. Applied before the exposure cap so
+    # filtered rows do not use up the daily budget.
+    from calc import filters as pick_filters
+    _filter_key = force_filter or st.session_state.get("board_pick_filter") or saved_cfg.get("board_pick_filter") or "standard"
+    _filter_spec = pick_filters.board_spec(_filter_key)
+    _filtered_n = 0
+    for e in edges:
+        e.pop("filtered_out", None)
+        e.pop("capper_note", None)
+        e.pop("capper_short", None)
+        e.pop("agent_pick", None)
+        e.pop("capper", None)
+    if _filter_spec:
+        _pos = [e for e in edges if float(e.get("edge") or 0) > 0]
+        if _filter_key != "handicapper":
+            _keep = {id(e) for e in pick_filters.filter_edges(_filter_spec, _pos)}
+            for e in _pos:
+                if id(e) not in _keep:
+                    e["filtered_out"] = True
+                    e["stake_dollars"] = 0.0
+                    e["kelly_frac"] = 0.0
+                    _filtered_n += 1
+        else:
+            # The agent sizes its own plays by confidence (0.5u-1.5u) and
+            # writes a short note for each one it takes or passes.
+            from calc import handicapper as _hc
+            from apis import splits as _splits, form as _form
+            from apis import weather as _wx, injuries as _inj, openers as _op
+            from calc import reads as _rd
+            _ud = float(kalshi_cash or 0) * float(settings.get("unit_pct") or 0.01)
+            _split_games, _form_games = {}, {}
+            _rated, _inj_tab, _prob_tab = {}, {}, {}
+            _raw_games = {(g.get("home_team"), g.get("away_team")): g
+                          for _gs in (pinnacle_games_by_sport or {}).values() for g in _gs or []}
+            from datetime import timedelta as _td
+            _ct = timezone(_td(hours=-6))
+
+            def _extra_reads(e, _b, _sp, _all):
+                """The agent's other checks for one row (calc/reads.py). Each is
+                best-effort: one that cannot be read is simply left out."""
+                home, away, mk, side, pt = e.get("home_team"), e.get("away_team"), _b["market"], _b["side"], e.get("point")
+                start = e.get("start_utc") or e.get("commence_time")
+                if isinstance(start, str):
+                    try:
+                        start = datetime.fromisoformat(start.replace("Z", "+00:00"))
+                    except ValueError:
+                        start = None
+                day8 = (start.astimezone(_ct) if start else datetime.now(_ct)).strftime("%Y%m%d")
+                season = [g for g in _all if g["date"] < day8]
+                out = {}
+                def _try(name, fn):
+                    try:
+                        r = fn()
+                        if r:
+                            out[name] = r
+                    except Exception:
+                        pass
+                _try("rest", lambda: _rd.rest(season, home, away, _sp, day8, mk, side))
+                _try("venue", lambda: _rd.venue(season, home, away, mk, side, pt))
+                _try("h2h", lambda: _rd.h2h(season, home, away, mk, side, pt))
+                if (_sp, day8) not in _rated:
+                    try:
+                        _rated[(_sp, day8)] = _rd.ratings(season)
+                    except Exception:
+                        _rated[(_sp, day8)] = None
+                _try("rated", lambda: _rd.rated(_rated[(_sp, day8)], home, away, _sp, mk, side, pt, _b["dec"]))
+                _try("move", lambda: _rd.move(_op.note(e.get("event_id") or e.get("matchup"), mk, side, _b["fair"], pt),
+                                              {"fair": _b["fair"], "point": pt}, mk, side))
+                raw = _raw_games.get((home, away))
+                name = _rd.outcome_name(raw or {}, mk, side)
+                if raw and name:
+                    _try("exchange", lambda: _rd.exchange(_b["fair"], _rd.book_line(raw, _rd.EXCHANGES, mk, name, pt, same_point=True)))
+                if mk == "totals" and _sp in _wx.SPORTS and start:
+                    _try("weather", lambda: _rd.weather(_sp, _wx.for_game(_sp, home, start), mk, side))
+                if _sp not in _inj_tab:
+                    try:
+                        _inj_tab[_sp] = _inj.fetch(_sp)
+                    except Exception:
+                        _inj_tab[_sp] = None
+                _try("injuries", lambda: _rd.injuries(_inj.for_team(_inj_tab[_sp], home), _inj.for_team(_inj_tab[_sp], away),
+                                                      _sp, mk, side, home, away))
+                if _sp == "mlb":
+                    if "mlb" not in _prob_tab:
+                        try:
+                            _prob_tab["mlb"] = _inj.probables("mlb")
+                        except Exception:
+                            _prob_tab["mlb"] = None
+                    _try("starters", lambda: _rd.starters(_inj.probable_for(_prob_tab["mlb"], home),
+                                                          _inj.probable_for(_prob_tab["mlb"], away), mk, side, home, away))
+                return out
+            # The agent also reads rows priced a little worse than the sharp
+            # line (handicapper.MAX_PRICE_GAP_PP), so it looks past _pos.
+            _passed = []
+            for e in edges:
+                _b = pick_filters.from_edge(e)
+                if _b is None or not (float(e.get("edge") or 0) > 0 or pick_filters.keeps(_filter_spec, _b)):
+                    continue
+                _sp = (e.get("_sport") or "").lower()
+                _sig = _fm = _reads = None
+                # Form and the other checks are full-game reads; a first-half
+                # line is not compared with full-game scores.
+                _half = any(t in (e.get("market") or "").lower() for t in ("_h1", "1h", "_q1"))
+                if not e.get("is_prop") and not _half:
+                    # bets-versus-money and recent form are per game market;
+                    # player props have neither
+                    try:
+                        if _sp not in _split_games:
+                            _split_games[_sp] = _splits.fetch(_sp)
+                        _sig = _splits.for_pick(_split_games[_sp], e.get("home_team"), e.get("away_team"),
+                                                _b["market"], _b["side"], e.get("point"))
+                    except Exception:
+                        _sig = None
+                    try:
+                        if _sp not in _form_games:
+                            _form_games[_sp] = _form.results(_sp, days=_rd.season_days(_sp))
+                        _fm = _form.check_pick(_form.recent(_form_games[_sp], _sp), e.get("home_team"), e.get("away_team"),
+                                               _b["market"], _b["side"], e.get("point"))
+                    except Exception:
+                        _fm = None
+                    if (_fm or {}).get("verdict") == "supports" and pick_filters.keeps(_filter_spec, _b):
+                        _reads = _extra_reads(e, _b, _sp, _form_games.get(_sp) or [])
+                _a = _hc.assess(_b, splits=_sig, form=_fm, reads=_reads)
+                e["capper_note"] = _a["note"]
+                e["capper_short"] = _a["short"]
+                # Structured verdict for the Desk and the paper ledger.
+                e["capper"] = {k: _a[k] for k in ("passes", "confidence", "reasons", "steps", "stopped_at", "checks_for",
+                                                   "checks_against", "reads", "read_lines", "form", "money")}
+                e["capper"].update(units=0.0, taken=False, dec=_b["dec"], fair=_b["fair"], edge_pp=_b["edge_pp"],
+                                   market=_b["market"], side=_b["side"])
+                if _a["passes"]:
+                    _passed.append(dict(_b, _units=_a["units"]))
+            # form and money first, then one per game and eight a day
+            _units = {id(b["_edge"]): b["_units"] for b in _hc.cap(_passed)}
+            for e in edges:
+                if id(e) in _units:
+                    e["agent_pick"] = True
+                    e["capper"].update(units=float(_units[id(e)]), taken=True)
+                    e["stake_dollars"] = _hc.stake_dollars(_units[id(e)], _ud, float(kalshi_cash or 0) * float(max_bet))
+                    if (e.get("book") or "").lower() == "kalshi" and e.get("kalshi_ticker") and e.get("kalshi_price_cents"):
+                        # is that much really on offer at the quoted price?
+                        try:
+                            _avail = load_kalshi_depth(e["kalshi_ticker"], e.get("kalshi_side") or "yes", float(e["kalshi_price_cents"]))
+                        except Exception:
+                            _avail = None
+                        if _avail is not None and _avail < e["stake_dollars"]:
+                            e["stake_dollars"] = float(int(_avail))
+                            e["capper_note"] = (e.get("capper_note") or "") + (
+                                f" Kalshi has only ${_avail:,.0f} on offer at this price, so the stake is cut to fit.")
+                        elif _avail is not None:
+                            e["capper_note"] = (e.get("capper_note") or "") + f" Kalshi has ${_avail:,.0f} on offer at this price."
+                else:
+                    if float(e.get("edge") or 0) > 0:
+                        e["filtered_out"] = True
+                        _filtered_n += 1
+                    e["stake_dollars"] = 0.0
+                    e["kelly_frac"] = 0.0
+            try:
+                _op.flush()
+            except Exception:
+                pass
+            _sl = _splits.status_line()
+            if _sl:
+                html(f'<div class="hint warn">{_esc_scan(_sl)}</div>')
+    if quiet:
+        return edges
 
     # Apply total-exposure cap.
     _cap_fn = getattr(agent_calc, "apply_daily_cap", None)
@@ -2712,7 +2936,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             'ADDED DURING GAME</span>'
             if is_live_pick else ""
         )
-        row_state = "settled" if is_settled else ("actionable" if edge_val > 0 else "watch")
+        row_state = "settled" if is_settled else ("actionable" if ((edge_val > 0 or e.get("agent_pick")) and not e.get("filtered_out")) else "watch")
         return (
             f'<tr class="pick-row {row_state} tier-{tier}">'
             f'<td class="rank-cell">{rank or ""}</td>'
@@ -2723,7 +2947,10 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             f'{(" " + _grade_cell(e)) if e.get("grade") in ("winning", "losing", "tied", "win", "loss", "push") else ""}</span>'
             f'</td>'
             f'<td><div class="side-cell"><span class="mkt">{_esc_row(market_label)}</span>'
-            f'<span class="pick">{side_label}</span></div></td>'
+            f'<span class="pick">{side_label}</span>'
+            + (f'<span class="capper-note" title="{_esc_row(e.get("capper_note") or "")}">{_esc_row(e["capper_short"])}</span>'
+               if e.get("capper_short") else "")
+            + '</div></td>'
             f'<td class="book-cell">{book_cell_html}</td>'
             f'<td class="pb-cell {"pos" if edge_val > 0 else "neg"}">'
             f'<span class="px">{price_disp}</span>'
@@ -2827,7 +3054,8 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     # divider above any settled rows. Rank numbers reset the moment we hit the
     # watch group to make the actionable list stand on its own.
     def _is_pos(e):
-        return float(e.get("edge") or 0) > 0 and not ((e.get("status_state") == "post") or (e.get("grade") in ("win", "loss", "push")))
+        return ((float(e.get("edge") or 0) > 0 or e.get("agent_pick")) and not e.get("filtered_out")
+                and not ((e.get("status_state") == "post") or (e.get("grade") in ("win", "loss", "push"))))
     def _is_watch(e):
         return (not _is_pos(e)) and not ((e.get("status_state") == "post") or (e.get("grade") in ("win", "loss", "push")))
     def _is_settled(e):
@@ -2889,6 +3117,28 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     if _new_sort != sort_mode:
         st.session_state["board_sort_mode"] = _new_sort
         st.rerun()
+    _f_opts = list(pick_filters.BOARD_FILTERS.keys())
+    _new_filter = st.selectbox(
+        "Pick filter",
+        options=_f_opts,
+        index=_f_opts.index(_filter_key) if _filter_key in _f_opts else 0,
+        format_func=lambda k: pick_filters.BOARD_FILTERS[k][0],
+        key="board_pick_filter_widget",
+        label_visibility="collapsed",
+        help="Which positive-edge rows count as picks. Rows a filter rejects stay on the Board as watch rows with no stake.",
+    )
+    if _new_filter != _filter_key:
+        st.session_state["board_pick_filter"] = _new_filter
+        try:
+            _cfg = settings_store.load()
+            _cfg["board_pick_filter"] = _new_filter
+            settings_store.save(_cfg)
+        except Exception:
+            pass
+        st.rerun()
+    if _filter_spec and _filtered_n:
+        html(f'<div class="hint">{_filtered_n} positive-edge row{"s" if _filtered_n != 1 else ""} did not pass this filter '
+             f'and {"are" if _filtered_n != 1 else "is"} shown as watch rows with no stake.</div>')
     html(
         '<div class="board-wrap">'
         '<table class="board-table">'
@@ -5151,8 +5401,57 @@ def render_settings(settings: dict):
 # TAB 5 - Backtest
 # ============================================================================
 
+def _render_filter_backtest():
+    """Filters scored on real finished games, from odds already on disk."""
+    st.markdown("### Filter backtest on real results")
+    html('<div class="hint">Every finished game with a pre-game odds snapshot on disk, graded against ESPN final '
+         'scores. Flat 1-unit stakes at the best shop-book price; fair value is Pinnacle no-vig. '
+         'Costs no API credits.</div>')
+    if st.button("Run filter backtest", key="run_filter_bt"):
+        try:
+            from backtest import filter_backtest as _fb
+            with st.spinner("Grading saved games..."):
+                _meta, _rows, _bets = _fb.run(quiet=True)
+            st.session_state["_filter_bt"] = (_meta, [{k: v for k, v in r.items() if k != "spec"} for r in _rows])
+        except Exception as _ex:
+            html(f'<div class="hint err">Filter backtest failed: {_esc_scan(type(_ex).__name__)}: {_esc_scan(_ex)}</div>')
+    _res = st.session_state.get("_filter_bt")
+    if not _res:
+        return
+    _meta, _rows = _res
+    html(f'<div class="hint"><strong>{_meta["games_graded"]}</strong> games graded of {_meta["games_with_odds"]} with '
+         f'pre-game odds, <strong>{_meta["bets"]}</strong> possible bets, {_meta["first_day"]} to {_meta["last_day"]}. '
+         'A range that spans zero means the result could be luck; with this little data almost every range does.</div>')
+    _t = ['<table class="ledger"><thead><tr><th>Filter</th><th class="num">Bets</th><th class="num">W-L</th>'
+          '<th class="num">Units</th><th class="num">ROI</th><th class="num">95% range</th>'
+          '<th class="num">Expected</th><th class="num">1st half</th><th class="num">2nd half</th></tr></thead><tbody>']
+    for r in _rows:
+        if not r.get("n"):
+            _t.append(f'<tr><td>{_esc_scan(r["name"])}</td><td class="num mono">0</td>' + '<td class="num mono">—</td>' * 7 + '</tr>')
+            continue
+        _few = r.get("lo") is None
+        _cls = "" if _few else ("good" if r["lo"] > 0 else ("bad" if r["hi"] < 0 else ""))
+        _h1 = f'{r["h1"]:+.0f}% ({r["n1"]})' if r.get("h1") is not None else "—"
+        _h2 = f'{r["h2"]:+.0f}% ({r["n2"]})' if r.get("h2") is not None else "—"
+        _t.append(
+            f'<tr><td>{_esc_scan(r["name"])}</td><td class="num mono">{r["n"]}</td>'
+            f'<td class="num mono">{r["wins"]}-{r["losses"]}</td><td class="num mono">{r["units"]:+.1f}</td>'
+            f'<td class="num mono {_cls}">{r["roi"]:+.1f}%</td>'
+            + ('<td class="num mono" style="color:var(--muted);">too few bets</td>' if _few else
+               f'<td class="num mono">{r["lo"]:+.0f}% to {r["hi"]:+.0f}%</td>') +
+            f'<td class="num mono">{r["exp_roi"]:+.1f}%</td>'
+            f'<td class="num mono">{_h1}</td><td class="num mono">{_h2}</td></tr>')
+    _t.append('</tbody></table>')
+    html("".join(_t))
+    from calc import filters as _pf
+    html('<div class="hint"><strong>Not testable with the data saved so far:</strong> '
+         + "; ".join(f'{_esc_scan(k)} ({_esc_scan(v)})' for k, v in _pf.NOT_TESTABLE.items()) + '.</div>')
+
+
 def render_backtest(settings: dict):
     brand_bar("Backtest · 30-day simulated performance")
+    _render_filter_backtest()
+    st.markdown("### Historical-odds simulation")
 
     all_sports = ["nfl","nba","mlb","nhl","ncaaf","ncaab","wnba","mls"]
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])

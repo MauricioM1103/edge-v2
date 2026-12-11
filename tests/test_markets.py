@@ -429,7 +429,43 @@ def test_stale_odds_fallback_is_bounded_and_reported():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_started_games_are_not_priced():
+    """Cached pre-game prices must not be offered once the game has started."""
+    print("== started games")
+    import datetime as _dt
+    from calc import agent as agent_calc
+    def bk(title, at, hp, ap):
+        return {"title": title, "markets": [{"key": "h2h", "last_update": at, "outcomes": [
+            {"name": "Portland Trail Blazers", "price": hp}, {"name": "Utah Jazz", "price": ap}]}]}
+    # quotes taken 40 minutes BEFORE tip-off, 10 seconds apart: they pass every timestamp check
+    g = {"id": "g", "home_team": "Portland Trail Blazers", "away_team": "Utah Jazz", "commence_time": "2026-12-04T03:00:00Z",
+         "bookmakers": [bk("Pinnacle", "2026-12-04T02:20:00Z", -400, 320), bk("Bovada", "2026-12-04T02:20:10Z", -380, 360)]}
+    keep = agent_calc.CLOCK
+    try:
+        agent_calc.CLOCK = lambda: _dt.datetime(2026, 12, 4, 2, 45, tzinfo=_dt.timezone.utc)
+        before = agent_calc.scan_offshore_markets_vs_pinnacle([g], 500.0, sport_key="nba", markets=["h2h"],
+                                                             shop_books=["Bovada"], min_edge_pct=-1.0)
+        check("15 minutes before tip-off the game is priced", len(before) == 2, str(len(before)))
+        agent_calc.CLOCK = lambda: _dt.datetime(2026, 12, 4, 3, 40, tzinfo=_dt.timezone.utc)
+        after = agent_calc.scan_offshore_markets_vs_pinnacle([g], 500.0, sport_key="nba", markets=["h2h"],
+                                                            shop_books=["Bovada"], min_edge_pct=-1.0)
+        check("40 minutes into the game the same cached prices are not offered", after == [], str(len(after)))
+        check("has_started follows the clock", agent_calc.has_started("2026-12-04T03:00:00Z")
+              and not agent_calc.has_started("2026-12-04T05:00:00Z") and not agent_calc.has_started(None))
+    finally:
+        agent_calc.CLOCK = keep
+
+
+def _pin_clock():
+    """Fixture games carry fixed dates; run the scanners as if it were
+    before all of them, so 'has this game started' depends on the test."""
+    import datetime as _dt
+    from calc import agent as _agent
+    _agent.CLOCK = lambda: _dt.datetime(2026, 10, 1, tzinfo=_dt.timezone.utc)
+
+
 if __name__ == "__main__":
+    _pin_clock()
     test_math_and_names()
     test_matching()
     test_scanners()
@@ -442,5 +478,6 @@ if __name__ == "__main__":
     test_kalshi_event_must_be_this_game()
     test_wins_pay_out()
     test_stale_odds_fallback_is_bounded_and_reported()
+    test_started_games_are_not_priced()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
     sys.exit(1 if FAILS else 0)

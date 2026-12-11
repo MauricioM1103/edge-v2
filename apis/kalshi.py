@@ -384,6 +384,40 @@ def get_market(ticker: str) -> Optional[dict]:
     return data.get("market") or None
 
 
+def book_depth(orderbook: dict, side: str, ask_cents: float, slack_cents: float = 1.0) -> Optional[float]:
+    """Dollars that can be bought on `side` ("yes" or "no") at the quoted ask or
+    within `slack_cents` of it, from a Kalshi order-book reply.
+
+    A Yes is bought from people bidding for No, and the other way round: a No
+    bid at 78c is a Yes offer at 22c. Returns None when the reply has no book.
+    """
+    ob = (orderbook or {}).get("orderbook_fp") or (orderbook or {}).get("orderbook") or {}
+    other = "no" if (side or "yes").lower() == "yes" else "yes"
+    rows = ob.get(f"{other}_dollars")
+    scale = 1.0
+    if rows is None:
+        rows, scale = ob.get(other), 0.01          # older replies quote cents
+    if rows is None:
+        return None
+    floor = 1.0 - (float(ask_cents) + float(slack_cents)) / 100.0
+    total = 0.0
+    for row in rows:
+        try:
+            bid, qty = float(row[0]) * scale, float(row[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if bid >= floor - 1e-9:
+            total += qty * (1.0 - bid)             # what those contracts cost the buyer
+    return total
+
+
+def depth_dollars(ticker: str, side: str, ask_cents: float) -> Optional[float]:
+    """Live: dollars on offer at the quoted price for one market. Public endpoint, no key."""
+    if not ticker or ask_cents is None:
+        return None
+    return book_depth(_get(f"/markets/{ticker}/orderbook"), side, ask_cents)
+
+
 def market_result(ticker: str) -> Optional[str]:
     """Settled result of a market: "yes" | "no", or None while unresolved."""
     m = get_market(ticker)
