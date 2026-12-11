@@ -47,10 +47,30 @@ def _central_today_str() -> str:
     return datetime.now(ZoneInfo("America/Chicago")).strftime("%Y%m%d")
 
 
+#: Odds API key prefixes for the two tennis tours.
+_TENNIS_PREFIX = {"atp": "tennis_atp_", "wta": "tennis_wta_"}
+
+
+def _tennis_keys(sport_key: str) -> list:
+    try:
+        return odds_api.active_sport_keys(_TENNIS_PREFIX[sport_key])
+    except Exception:
+        return []
+
+
+class _OddsFeedDown(Exception):
+    """Raised inside the cached fetch so a failed request is not remembered."""
+
+
+#: Seconds before a failed odds request for a sport is tried again. A failure
+#: costs no credits, but a full outage should not add a timeout per sport to
+#: every rerun. (ui.pages is reloaded on each rerun; globals() keeps the record.)
+ODDS_RETRY_AFTER_S = 60
+_ODDS_FAILED_AT: dict = globals().get("_ODDS_FAILED_AT") or {}
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
-def load_odds(sport_key: str, regions: str = "eu", markets: str = "h2h", cache_ttl: int = 3600):
-    """Fetch live odds for one sport. Default: Pinnacle only (eu), moneyline only (h2h)
-    = 1 credit per sport. Set regions/markets wider in Settings for more coverage."""
+def _load_odds_cached(sport_key: str, regions: str, markets: str, cache_ttl: int):
     if sport_key in _TENNIS_PREFIX:
         # Tennis is keyed per tournament on The Odds API; fetch whichever
         # tour-level events are in season. Moneyline only: 1 market keeps a
@@ -61,23 +81,45 @@ def load_odds(sport_key: str, regions: str = "eu", markets: str = "h2h", cache_t
                 out.extend(odds_api.get_odds(key, regions=regions, markets="h2h", cache_ttl=cache_ttl) or [])
             except Exception:
                 continue
+    else:
+        odds_sport = espn.ODDS_API_SPORT_KEYS.get(sport_key)
+        if not odds_sport:
+            return []
+        try:
+            out = odds_api.get_odds(odds_sport, regions=regions, markets=markets, cache_ttl=cache_ttl)
+        except Exception:
+            out = []
+    if not out:
+        # Empty because the request failed (dead key, outage), not because
+        # there are no games: do not keep that answer for an hour.
+        failed = {p["path"] for p in odds_api.fetch_problems() if not p.get("served")}
+        if sport_key in _TENNIS_PREFIX:
+            mine = "/sports" in failed or any(p.startswith("/sports/" + _TENNIS_PREFIX[sport_key]) for p in failed)
+        else:
+            mine = f"/sports/{espn.ODDS_API_SPORT_KEYS.get(sport_key)}/odds" in failed
+        if mine:
+            raise _OddsFeedDown()
+    return out
+
+
+def load_odds(sport_key: str, regions: str = "eu", markets: str = "h2h", cache_ttl: int = 3600):
+    """Fetch live odds for one sport. Default: Pinnacle only (eu), moneyline only (h2h)
+    = 1 credit per sport. Set regions/markets wider in Settings for more coverage.
+
+    A good answer is kept for an hour. A failed request is not: it used to be
+    cached as "no games", so a renewed key or a recovered feed stayed dark for
+    up to an hour. It is retried after ODDS_RETRY_AFTER_S instead."""
+    import time as _t
+    k = (sport_key, regions, markets)
+    if _t.time() - _ODDS_FAILED_AT.get(k, 0) < ODDS_RETRY_AFTER_S:
+        return []
+    try:
+        out = _load_odds_cached(sport_key, regions, markets, cache_ttl)
+        _ODDS_FAILED_AT.pop(k, None)
         return out
-    odds_sport = espn.ODDS_API_SPORT_KEYS.get(sport_key)
-    if not odds_sport:
+    except _OddsFeedDown:
+        _ODDS_FAILED_AT[k] = _t.time()
         return []
-    try:
-        return odds_api.get_odds(odds_sport, regions=regions, markets=markets, cache_ttl=cache_ttl)
-    except Exception:
-        return []
-
-
-#: Odds API key prefixes for the two tennis tours.
-_TENNIS_PREFIX = {"atp": "tennis_atp_", "wta": "tennis_wta_"}
-
-
-def _tennis_keys(sport_key: str) -> list:
-    try:
-        return odds_api.active_sport_keys(_TENNIS_PREFIX[sport_key])
     except Exception:
         return []
 

@@ -174,7 +174,50 @@ def test_refused_key():
         odds_api.FETCH_PROBLEMS.update(saved)
 
 
+def test_failed_fetch_not_remembered():
+    print("== a failed odds request is retried, not remembered")
+    import logging
+    logging.disable(logging.CRITICAL)  # Streamlit warns when run outside its server
+    from ui import pages
+    real_get, real_wait, saved = odds_api.get_odds, pages.ODDS_RETRY_AFTER_S, dict(odds_api.FETCH_PROBLEMS)
+    calls = {"n": 0, "ok": False}
+
+    def fake_get(sport, regions="eu", markets="h2h", cache_ttl=0, **kw):
+        calls["n"] += 1
+        if calls["ok"]:
+            odds_api.FETCH_PROBLEMS.pop(f"/sports/{sport}/odds", None)
+            return [{"id": "g1"}]
+        odds_api.FETCH_PROBLEMS[f"/sports/{sport}/odds"] = {"age_s": None, "error": "HTTPError 401", "served": False, "key_refused": True}
+        return []
+
+    try:
+        odds_api.FETCH_PROBLEMS.clear()
+        pages._ODDS_FAILED_AT.clear()
+        odds_api.get_odds = fake_get
+        args = ("nhl", "test-region-a", "h2h", 3600)
+        check("a refused request gives no games", pages.load_odds(*args) == [] and calls["n"] == 1)
+        check("and is not asked again straight away", pages.load_odds(*args) == [] and calls["n"] == 1)
+        pages.ODDS_RETRY_AFTER_S = 0
+        calls["ok"] = True
+        check("once the key works the next load gets odds", pages.load_odds(*args) == [{"id": "g1"}] and calls["n"] == 2)
+        check("a good answer is kept", pages.load_odds(*args) == [{"id": "g1"}] and calls["n"] == 2)
+        calls["ok"] = False
+        odds_api.FETCH_PROBLEMS.clear()
+        n = calls["n"]
+        odds_api.get_odds = lambda *a, **k: (calls.__setitem__("n", calls["n"] + 1), [])[1]
+        args2 = ("nhl", "test-region-b", "h2h", 3600)
+        pages.load_odds(*args2)
+        pages.load_odds(*args2)
+        check("a real no-games answer is still kept (no repeat spend)", calls["n"] == n + 1, str(calls["n"] - n))
+    finally:
+        odds_api.get_odds, pages.ODDS_RETRY_AFTER_S = real_get, real_wait
+        odds_api.FETCH_PROBLEMS.clear()
+        odds_api.FETCH_PROBLEMS.update(saved)
+        logging.disable(logging.NOTSET)
+
+
 if __name__ == "__main__":
+    test_failed_fetch_not_remembered()
     test_sync()
     test_shipped_backtest()
     test_refused_key()
