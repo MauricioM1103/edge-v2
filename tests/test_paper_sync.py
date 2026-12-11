@@ -147,6 +147,67 @@ def test_sync():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_two_apps():
+    print("== merging two copies")
+    a = dict(stored(1), id="a", event_id="g1", selection="Over 5.5", market="totals", point=5.5, status="open", created_at="2026-12-11T08:00:00+00:00")
+    b = dict(a, id="b", selection="Under 5.5", price_american=120, created_at="2026-12-11T08:20:00+00:00")
+    c = dict(stored(2), id="c", created_at="2026-12-10T08:00:00+00:00")
+    m = L.merge([b, c], [a])
+    check("one row per game market, the first logged wins", [p["id"] for p in m] == ["c", "a"], str([p["id"] for p in m]))
+    check("whichever side holds the earlier one", [p["id"] for p in L.merge([a], [b, c])] == ["c", "a"])
+    check("a graded copy beats an open copy of the same row", L.merge([a], [dict(a, status="win")])[0]["status"] == "win"
+          and L.merge([dict(a, status="win")], [a])[0]["status"] == "win")
+    check("nothing else is dropped", len(L.merge([a, c], [stored(3)])) == 3)
+    check("merging is stable", L.merge(m, m) == m)
+
+    print("== a hosted app and a local app sharing one record")
+    tmp = tempfile.mkdtemp()
+    hosted, local = os.path.join(tmp, "hosted.json"), os.path.join(tmp, "local.json")
+    real = (L.default_path, picks_store._default_path, remote._http, remote._secret, L.SYNC_EVERY_S)
+    picks_store._default_path = lambda: os.path.join(tmp, "picks.json")
+    L.SYNC_EVERY_S = 0
+    fake = FakeRepo()
+    paper_only = {"agent_ledger_github_repo": "me/edge-data", "agent_ledger_github_token": TOKEN}
+
+    def use(path):   # switch which "machine" is running
+        L.default_path = lambda: path
+        remote._paper_state.update(restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0, last_sync=0.0)
+
+    try:
+        setup(fake, paper_only)
+        check("paper-only secrets turn on the paper sync", remote.config(paper=True) is not None)
+        check("and leave the real ledger's sync off", remote.config() is None)
+        use(hosted)
+        e1, now = edge(event="g1")
+        L.log_card([e1], path=hosted, now=now)
+        use(local)
+        e1b, _ = edge(event="g1", price=+105)       # same game seen later at a better price
+        e2, _ = edge(event="g2")
+        check("local adds only the game hosted does not have", L.log_card([e1b, e2], path=local, now=now + dt.timedelta(minutes=9)) == 1)
+        rows = L.list_picks(local)
+        check("local now shows both, with hosted's original price", len(rows) == 2 and
+              [p["price_american"] for p in rows if p["event_id"] == "g1"] == [-115], str([(p["event_id"], p["price_american"]) for p in rows]))
+        use(hosted)
+        check("hosted picks up local's pick on its next scan", len(L.list_picks(hosted)) == 2)
+        check("the stored record holds both", len(fake.files["agent_picks.json"]["rows"]) == 2)
+        rows = picks_store._load_for_write(hosted)
+        rows[0]["status"] = "win"
+        picks_store._save(hosted, rows)
+        L._sync(hosted, force=True)
+        use(local)
+        check("a result graded on one app reaches the other", sorted(p["status"] for p in L.list_picks(local)) == ["open", "win"])
+        puts = len(fake.puts)
+        L.list_picks(local)
+        use(hosted)
+        L.list_picks(hosted)
+        check("once they agree, nothing more is written", len(fake.puts) == puts, str(len(fake.puts) - puts))
+    finally:
+        L.default_path, picks_store._default_path, remote._http, remote._secret, L.SYNC_EVERY_S = real
+        remote._reset_for_tests()
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def test_shipped_backtest():
     print("== backtest copy in the repo")
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -219,6 +280,7 @@ def test_failed_fetch_not_remembered():
 if __name__ == "__main__":
     test_failed_fetch_not_remembered()
     test_sync()
+    test_two_apps()
     test_shipped_backtest()
     test_refused_key()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")

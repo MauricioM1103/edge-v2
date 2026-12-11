@@ -10,8 +10,9 @@ storage.picks by passing its own path.
 
 On the hosted app the disk is wiped on every restart, so when the GitHub
 ledger secrets are set a copy is kept beside the real ledger in the same
-private repo (storage.remote, paper channel). It is pulled back on start and
-pushed after a pick is added or graded. Without the secrets, as on a local
+private repo (storage.remote, paper channel). It is merged with this file
+on start and every couple of minutes, and pushed after a pick is added or
+graded. More than one app may share it (see merge). Without the secrets, as on a local
 machine, none of that runs.
 
 Rules, chosen so the record cannot flatter the agent:
@@ -44,53 +45,85 @@ def _synced(file_path: str) -> bool:
         return False
 
 
-def _restore(file_path: str) -> bool:
-    """Bring the stored copy back onto a fresh disk. Returns False while the
-    answer is still unknown (sync is on but the stored copy could not be read):
-    nothing may be written then, or the next push would replace the stored
-    record with a shorter one."""
+#: How often a scan may re-read the stored copy. More than one app can write
+#: the same record (the hosted app and a local one), so each keeps merging.
+SYNC_EVERY_S = 120
+
+_DONE = ("win", "loss", "push", "void")
+
+
+def merge(local: List[dict], stored: List[dict]) -> List[dict]:
+    """Combine two copies of the paper record. Nothing is ever dropped except
+    a second row for a game market that already has one:
+      - one row per game market; the pick that was logged first wins, so a
+        later, better price from the other app cannot replace it;
+      - between two copies of the same row, a graded one beats an open one.
+    Order: oldest first."""
+    best: dict = {}
+    for p in list(stored or []) + list(local or []):
+        if not isinstance(p, dict):
+            continue
+        slot = picks_store._market_slot(p)
+        cur = best.get(slot)
+        if cur is None:
+            best[slot] = p
+            continue
+        same = cur.get("id") == p.get("id")
+        cur_done = (cur.get("status") or "open").lower() in _DONE
+        p_done = (p.get("status") or "open").lower() in _DONE
+        if same:
+            if p_done and not cur_done:
+                best[slot] = p
+        elif (p.get("created_at") or "~") < (cur.get("created_at") or "~"):
+            best[slot] = p
+    return sorted(best.values(), key=lambda p: (p.get("created_at") or "", str(p.get("id") or "")))
+
+
+def _sync(file_path: str, force: bool = False) -> bool:
+    """Bring this file and the stored copy into agreement. Returns False while
+    the stored copy has never been read (sync is on but the read failed):
+    nothing may be written then, or a later push could replace the stored
+    record with a shorter one. Never raises."""
     if not _synced(file_path):
         return True
     try:
+        import time
         from storage import remote
-        if remote.restore_settled(file_path, paper=True):
+        if remote.config(paper=True) is None:
             return True
+        state = remote._paper_state
+        settled = remote.restore_settled(file_path, paper=True)
+        if settled and not force and time.time() - (state.get("last_sync") or 0) < SYNC_EVERY_S:
+            return True
+        stored = remote.fetch_rows(paper=True)
+        if stored is None:
+            return settled
         try:
-            local_rows = len(picks_store._load_for_write(file_path))
+            local = picks_store._load_for_write(file_path)
         except picks_store.LedgerUnavailable:
-            return False
-        rows = remote.restore_if_needed(file_path, local_rows, paper=True)
-        if rows:
-            picks_store._save(file_path, rows)
-        return remote.restore_settled(file_path, paper=True)
+            return settled
+        merged = merge(local, stored)
+        if merged != local:
+            picks_store._save(file_path, merged)
+        if not settled and stored and not local:
+            remote.PAPER_STATUS["restored_rows"] = len(stored)
+        remote.mark_settled(file_path, stored, paper=True)
+        state["last_sync"] = time.time()
+        if remote.material_fingerprint(merged) != remote.material_fingerprint(stored):
+            remote.after_save(merged, force=True, paper=True)
+        return True
     except Exception as ex:  # never let storage sync break the page
         try:
             from storage import remote
-            remote.PAPER_STATUS["last_error"] = f"Restore failed ({type(ex).__name__})"
+            remote.PAPER_STATUS["last_error"] = f"Sync failed ({type(ex).__name__})"
+            return remote.restore_settled(file_path, paper=True)
         except Exception:
-            pass
-        return False
-
-
-def _push(file_path: str) -> None:
-    if not _synced(file_path):
-        return
-    try:
-        from storage import remote
-        if remote.config(paper=True) is None or not remote.restore_settled(file_path, paper=True):
-            return
-        remote.after_save(picks_store._load_for_write(file_path), paper=True)
-    except Exception as ex:
-        try:
-            from storage import remote
-            remote.PAPER_STATUS["last_error"] = f"Save to GitHub failed ({type(ex).__name__})"
-        except Exception:
-            pass
+            return False
 
 
 def list_picks(path: Optional[str] = None) -> List[dict]:
     file_path = path or default_path()
-    _restore(file_path)
+    _sync(file_path)
     return picks_store.list_picks(file_path)
 
 
@@ -161,7 +194,7 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     now = now or datetime.now(timezone.utc)
     now_iso = now.isoformat(timespec="seconds")
     taken = [e for e in (edges or []) if e.get("agent_pick") and float((e.get("capper") or {}).get("units") or 0) > 0]
-    if not taken or not _restore(file_path):
+    if not taken or not _sync(file_path):
         return 0
     existing = picks_store.list_picks(file_path)
     slots = {picks_store._market_slot(p): p for p in existing}
@@ -184,8 +217,8 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     if touched and not new:
         # keep last_seen fresh without rewriting on every scan: once a minute is plenty
         _touch(file_path, {id_: now_iso for id_ in (p.get("id") for p in slots.values()) if id_}, existing)
-    if new or touched:
-        _push(file_path)
+    if new:
+        _sync(file_path, force=True)
     return new
 
 
@@ -206,11 +239,12 @@ def _touch(file_path: str, seen: dict, before: List[dict]) -> None:
 def settle(path: Optional[str] = None) -> int:
     """Grade finished games. Returns how many rows were settled."""
     file_path = path or default_path()
-    if not _restore(file_path):
+    if not _sync(file_path):
         return 0
     try:
         n = picks_store.auto_settle(path=file_path)
     except Exception:
         return 0
-    _push(file_path)
+    if n:
+        _sync(file_path, force=True)
     return n

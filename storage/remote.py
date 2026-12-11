@@ -87,6 +87,13 @@ def _secret(name: str) -> Optional[str]:
 def config(paper: bool = False) -> Optional[dict]:
     status = _chan(paper)[1]
     repo, token = _secret("ledger_github_repo"), _secret("ledger_github_token")
+    if paper:
+        # The paper record can be synced on its own, without turning on the
+        # real ledger's sync: set agent_ledger_github_repo / _token instead.
+        # (A local machine does this to share the hosted app's paper record
+        # while its real ledger stays local.)
+        repo = _secret("agent_ledger_github_repo") or repo
+        token = _secret("agent_ledger_github_token") or token
     if not repo or not token or "/" not in repo:
         status["configured"] = False
         return None
@@ -208,6 +215,27 @@ def restore_if_needed(path: str, local_rows: Optional[int], paper: bool = False)
     return rows
 
 
+def fetch_rows(paper: bool = False) -> Optional[List[dict]]:
+    """The stored rows right now ([] when nothing is stored yet), or None when
+    sync is off or the read failed. Remembers the file's sha for the next push."""
+    cfg = config(paper)
+    if cfg is None:
+        return None
+    rows, sha, _found = _fetch(cfg)
+    if rows is None:
+        return None
+    _chan(paper)[0]["sha"] = sha
+    return rows
+
+
+def mark_settled(path: str, rows: List[dict], paper: bool = False) -> None:
+    """Record that `path` now agrees with the stored copy (`rows`)."""
+    state, status = _chan(paper)
+    state["restored_for"] = path
+    state["material"] = material_fingerprint(rows)
+    status["last_error"] = None
+
+
 def restore_settled(path: str, paper: bool = False) -> bool:
     """True once restore_if_needed has an answer for this file (or sync is off)."""
     return _chan(paper)[0]["restored_for"] == path
@@ -281,6 +309,6 @@ def _reset_for_tests() -> None:
     _state.update(restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0)
     STATUS.update(configured=False, restored_rows=None, last_push_at=None, last_error=None,
                   last_error_at=None, pending=False)
-    _paper_state.update(restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0)
+    _paper_state.update(last_sync=0.0, restored_for=None, sha=None, material=None, last_push=0.0, last_quiet_push=0.0)
     PAPER_STATUS.update(configured=False, restored_rows=None, last_push_at=None, last_error=None,
                         last_error_at=None, pending=False)
