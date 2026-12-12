@@ -227,6 +227,35 @@ def backtest_picks(folder: Optional[str] = None) -> List[dict]:
     return sorted(out, key=lambda p: p["day"])
 
 
+#: Versions of the agent on trial beside the real one. Each is a narrower
+#: slice of the agent's own picks, judged only on games played after `since`:
+#: the day the idea was written down. Results from before that date are what
+#: suggested the idea, so they cannot also be the evidence for it.
+#:
+#: "focus": in the two-year lab (tools/lab_sweep.py) the agent's profit sat in
+#: NHL, NBA and college football (about +12% in both the first 18 months and
+#: the last 6; 297 and 117 bets), while MLB, NFL and EPL added bets and little
+#: else. Seen only after every period had been looked at: hindsight.
+VARIANTS = {
+    "focus": {"name": "NHL, NBA and college football only", "sports": ("nhl", "nba", "ncaaf"), "since": "2026-12-11"},
+}
+
+
+def variant_picks(picks: List[dict], key: str, forward_only: bool = True) -> List[dict]:
+    """The picks a trial version would also have made. `forward_only` keeps
+    games on or after the trial's start (use False for a backtest, which is
+    hindsight by nature and labelled so). Because it is a slice of the
+    agent's picks, a day on which the agent hit its eight-a-day cap can be
+    one pick short of what the version alone would have taken."""
+    v = VARIANTS[key]
+    return [p for p in picks if (p.get("sport") or "").lower() in v["sports"]
+            and (not forward_only or (p.get("day") or "") >= v["since"])]
+
+
+def since(picks: List[dict], day: str) -> List[dict]:
+    return [p for p in picks if (p.get("day") or "") >= day]
+
+
 def from_ledger(p: dict) -> dict:
     """Paper-ledger row (storage/agent_ledger.py) -> pick."""
     from calc.odds import american_to_decimal

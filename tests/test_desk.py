@@ -138,6 +138,23 @@ def edge(event="g1", label="Under 5.5", price=-115, units=1.0, start_in_h=3.0, *
     return e, now
 
 
+def test_trial_version():
+    print("== a trial version of the agent")
+    v = D.VARIANTS["focus"]
+    mk = lambda sport, day, status="win": {"sport": sport, "day": day, "dec": 2.0, "units": 1.0, "status": status,
+                                           "pl": 1.0 if status == "win" else -1.0 if status == "loss" else 0.0}
+    picks = [mk("nhl", "2026-12-01"), mk("nhl", v["since"]), mk("NBA", "2026-12-20", "loss"), mk("mlb", "2026-12-20"),
+             mk("ncaaf", "2027-01-02", "open"), mk("nfl", "2027-01-03")]
+    got = D.variant_picks(picks, "focus")
+    check("keeps its sports only, from its start day on", [(p["sport"], p["day"]) for p in got] ==
+          [("nhl", v["since"]), ("NBA", "2026-12-20"), ("ncaaf", "2027-01-02")], str(got))
+    check("earlier games never count toward the trial", all(p["day"] >= v["since"] for p in got))
+    check("a backtest slice keeps every date", len(D.variant_picks(picks, "focus", forward_only=False)) == 4)
+    check("the comparison uses the same days", [p["day"] for p in D.since(picks, v["since"])] == [p["day"] for p in picks[1:]])
+    r = D.record(got)
+    check("and is scored like any record", (r["wins"], r["losses"], r["open"]) == (1, 1, 1) and r["verdict"] == "too early")
+
+
 def test_ledger():
     print("== paper ledger")
     with tempfile.TemporaryDirectory() as tmp:
@@ -177,6 +194,7 @@ if __name__ == "__main__":
     test_record()
     test_equity_and_breakdowns()
     test_backtest_shape()
+    test_trial_version()
     test_ledger()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
     sys.exit(1 if FAILS else 0)

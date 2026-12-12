@@ -336,6 +336,33 @@ def _record_view(picks: List[dict], title: str, sub: str):
     html(log_html(picks))
 
 
+def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus"):
+    """A narrower version of the agent, tested on new games only."""
+    v = D.VARIANTS[key]
+    start = datetime.strptime(v["since"], "%Y-%m-%d").strftime("%b %d, %Y").replace(" 0", " ")
+    trial = D.variant_picks(paper, key)
+    whole = D.since(paper, v["since"])
+    html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Looking back over two years, most of the agent\'s profit came '
+         f'from these sports. That was noticed after the fact, so it proves nothing yet. This page counts only games from {esc(start)} on, '
+         f'and the agent itself still bets every sport.</div>')
+    a, b = st.columns(2, gap="medium")
+    with a:
+        html(ruler_html(D.record(trial), "Trial version", f"its picks since {start}"))
+    with b:
+        html(ruler_html(D.record(whole), "The agent, same days", "every sport, for comparison"))
+    rt, rw = D.record(trial), D.record(whole)
+    if rt["n"] < D.MIN_SAMPLE:
+        html(f'<p class="desk-note">Too early to compare: {rt["n"]} settled trial picks so far, and fewer than {D.MIN_SAMPLE} says nothing. '
+             f'It earns a place only if it is still ahead of the full agent after a few hundred picks.</p>')
+    elif rt["roi"] is not None and rw["roi"] is not None:
+        html(f'<p class="desk-note">So far the trial version returns {rt["roi"]:+.1f}% on {rt["n"]} picks against {rw["roi"]:+.1f}% '
+             f'on {rw["n"]} for the full agent. With these counts a gap of several points is still ordinary luck.</p>')
+    html(ruler_html(D.record(D.variant_picks(backtest, key, forward_only=False)), "What suggested it",
+                    "the same sports in the backtest: hindsight, not evidence"))
+    if trial:
+        html(log_html(trial))
+
+
 def render_desk(settings: dict):
     from ui.pages import render_dashboard
     st.markdown(f'<style>{DESK_CSS}</style>\n<div class="edge-css-anchor"></div>', unsafe_allow_html=True)
@@ -415,9 +442,11 @@ def render_desk(settings: dict):
     with tab_passed:
         html(passed_html(passed))
     with tab_record:
-        src = st.segmented_control("Record source", ["Live paper record", "Backtest"], default="Live paper record",
+        src = st.segmented_control("Record source", ["Live paper record", "Backtest", "On trial"], default="Live paper record",
                                    key="desk_record_src", label_visibility="collapsed") or "Live paper record"
-        if src == "Backtest":
+        if src == "On trial":
+            _trial_view(paper, backtest)
+        elif src == "Backtest":
             _record_view(backtest, "Backtest", "walk-forward on stored prices, not live picks")
         else:
             _record_view(paper, "Live paper record", "every pick, logged before the game")
