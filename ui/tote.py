@@ -307,10 +307,11 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 """
 
 # Streamlit Community Cloud pins its own badges over the bottom-right corner of
-# a hosted app; on a phone the tab bar keeps clear of them.
+# a hosted app; on a phone the tab bar keeps clear of them. Opened with ?embed=true
+# the badges are not drawn, so the tab bar takes the full width again.
 HOSTED_CSS = """
 <style>
-@media (max-width:760px){ .st-key-nav_page{ padding-right:128px !important; } }
+@media (max-width:760px){ .stApp:not(.streamlit-embedded) .st-key-nav_page{ padding-right:128px !important; } }
 </style>
 """
 
