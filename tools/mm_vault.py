@@ -141,6 +141,7 @@ if __name__ == "__main__":
     top = [r for r in rows if r[C].get("markets")][:8]
     dash = [front({"type": "dashboard", "updated": today, "tags": ["dashboard"]}), "# Kalshi market making: dashboard", "",
             f"Latest run: [[{run_id}]]. Findings: [[Findings]]. Recommendation: [[Recommendation]].", "",
+            "Sportsbook betting, 15 approaches: [[Sportsbook comparison]]. Season by season: [[Sportsbook by season]].", "",
             "## Ranking (live, needs the Dataview plugin)", "", "```dataview",
             'TABLE WITHOUT ID file.link AS "approach", net_units AS "net units", net_units_strict AS "strict", net_units_generous AS "generous", '
             'fee_units AS "fees", fill_rate AS "fill rate", max_drawdown AS "drawdown", avg_inventory AS "avg inv", sharpe, as_form AS "form"',

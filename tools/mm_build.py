@@ -21,6 +21,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--recent", type=int, default=0, help="newest N games of each sport, whole tape")
     ap.add_argument("--matched", type=int, default=0, help="N games with a sharp-book fair price, pre-game tape")
+    ap.add_argument("--refresh", action="store_true", help="fetch again the saved games whose tape stops before the real start")
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     t = time.time()
@@ -46,6 +47,18 @@ if __name__ == "__main__":
             pick.setdefault(s, []).append(ev)
         for s, evs in pick.items():
             jobs += [(m, s, False) for m in D.both_sides(by_series[s], evs)]
+    if a.refresh:
+        import os
+        stale = {}
+        for name in os.listdir(D.DIR):
+            d = D.load(name[:-5]) if name.endswith(".json") else None
+            if d and d.get("v") == D.VERSION:
+                rs = D.real_start(d["event"])
+                if rs is not None and not D.covered(d, rs):
+                    stale[d["ticker"]] = bool(d.get("full"))
+        for s, ms in by_series.items():
+            jobs += [(m, s, stale[m["ticker"]]) for m in ms if m["ticker"] in stale]
+        print(f"{len(stale)} saved markets stop before the real start")
     print(f"{len(jobs)} markets to have on disk")
     with ThreadPoolExecutor(a.workers) as ex:
         got = sum(1 for d in ex.map(lambda j: D.fetch(j[0], j[1], log=lambda s: None, full=j[2]), jobs) if d)

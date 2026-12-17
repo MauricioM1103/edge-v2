@@ -31,7 +31,7 @@ flowchart TD
 ```
 
 - **Data:** Kalshi's public one-minute bid/ask bars and trade tape. A game's tape must add up to its bars' volume or the game is not saved.
-- **Game start:** estimated from Kalshi's expected expiry and the close; it can only be too early, never too late, so in-play minutes cannot leak into pre-game results.
-- **Three fill assumptions:** strict (a trade at a price we only joined never reaches us), queue (we wait behind 3,000 contracts and keep our place), generous (every trade at our price reaches us).
+- **Game start:** Kalshi's milestone start for the game (`/milestones`), saved in `.odds_cache/kalshi_mm_starts.json`. A market whose saved tape stops before that start is downloaded again (`tools/mm_build.py --refresh`) or left out. The old estimate from the expected expiry is the fallback only.
+- **Three fill assumptions:** strict (a trade at a price we only joined never reaches us), queue (we wait behind 3,000 contracts and keep our place; `tools/mm_depth.py` records real books and `tools/mm_depth_pair.py` replays the pair method with them), generous (every trade at our price reaches us).
 - **Split:** settings chosen on the earlier half of games by date; every row read on the later half.
 - **Units:** $15. Fees as Kalshi publishes them, rounded up per fill.

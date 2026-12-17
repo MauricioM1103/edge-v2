@@ -1,6 +1,6 @@
 ---
 type: "strategy"
-rank: 6
+rank: 5
 status: "tested"
 as_form: "simplified + selection (2c+ spread)"
 extends_reference_repo: true

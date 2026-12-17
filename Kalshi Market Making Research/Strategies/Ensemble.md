@@ -1,8 +1,8 @@
 ---
 type: "strategy"
-rank: 7
+rank: 6
 status: "tested"
-as_form: "chosen on earlier games: simplified + stop adding 30 min out + wide markets only"
+as_form: "chosen on earlier games: simplified + wide markets only"
 extends_reference_repo: false
 net_units: 0.000
 net_units_strict: 0.000
@@ -23,7 +23,7 @@ tags: [strategy, market-making]
 
 # Ensemble
 
-chosen on earlier games: simplified + stop adding 30 min out + wide markets only
+chosen on earlier games: simplified + wide markets only
 
 ## Settings
 
@@ -31,7 +31,6 @@ chosen on earlier games: simplified + stop adding 30 min out + wide markets only
 |---|---|
 | select | wide |
 | spread | 0.04 |
-| stop_add | 30 |
 
 ## Result on the later half
 

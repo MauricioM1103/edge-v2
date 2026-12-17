@@ -1,22 +1,22 @@
 ---
 type: "strategy"
-rank: 19
+rank: 18
 status: "tested"
 as_form: "simplified form, your defaults"
 extends_reference_repo: false
-net_units: -2.488
-net_units_strict: -1.873
-net_units_generous: 0.123
-fee_units: 1.520
-cents_per_100: -97.176
-fill_rate: 0.004
-win_rate: 0.259
-max_drawdown: 2.519
-avg_inventory: 0.636
-turnover: 3841
-sharpe: -1.708
+net_units: -1.099
+net_units_strict: -0.739
+net_units_generous: 1.134
+fee_units: 1.104
+cents_per_100: -67.991
+fill_rate: 0.002
+win_rate: 0.247
+max_drawdown: 1.099
+avg_inventory: 0.588
+turnover: 2424
+sharpe: -3.021
 games: 244
-earlier_half_units: -1.208
+earlier_half_units: -0.625
 run: "2026-12-17 later-half comparison"
 tags: [strategy, market-making]
 ---
@@ -33,11 +33,11 @@ Defaults.
 
 | fill assumption | net units | fees (units) | cents per 100 traded | fill rate | max drawdown | avg inventory | contracts traded |
 |---|---|---|---|---|---|---|---|
-| strict | -1.87 | 0.72 | -145.4 | 0.2% | 1.87 | 0.2 | 1933 |
-| queue model | -2.49 | 1.52 | -97.2 | 0.4% | 2.52 | 0.6 | 3841 |
-| generous | +0.12 | 5.17 | +1.1 | 1.6% | 1.22 | 1.5 | 16060 |
+| strict | -0.74 | 0.32 | -189.7 | 0.1% | 0.74 | 0.2 | 585 |
+| queue model | -1.10 | 1.10 | -68.0 | 0.2% | 1.10 | 0.6 | 2424 |
+| generous | +1.13 | 4.63 | +12.1 | 1.4% | 0.11 | 1.4 | 14034 |
 
-By sport (queue model): EPL -0.07, NBA -0.72, NCAAF -1.51, NCAAMB -0.01, NFL -0.05, NHL -0.12
+By sport (queue model): EPL -0.07, NBA -0.72, NCAAF -0.10, NCAAMB -0.01, NFL -0.07, NHL -0.12
 
 **Equity curve (queue model)**
 
@@ -46,7 +46,7 @@ type: line
 labels: ["11-14", "11-15", "11-16", "11-17", "11-18", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-04", "12-05", "12-06", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17"]
 series:
   - title: "cumulative units"
-    data: [0.03, -0.02, -0.01, -0.01, -0.06, -0.09, -0.24, -0.30, -0.30, -0.33, -0.36, -0.44, -0.44, -1.91, -1.93, -1.93, -1.93, -2.01, -2.01, -2.05, -2.06, -2.07, -2.10, -2.10, -2.12, -2.13, -2.49]
+    data: [-0.01, -0.05, -0.05, -0.05, -0.09, -0.12, -0.17, -0.23, -0.23, -0.26, -0.29, -0.37, -0.37, -0.50, -0.52, -0.51, -0.51, -0.60, -0.60, -0.64, -0.65, -0.66, -0.71, -0.71, -0.73, -0.74, -1.10]
 tension: 0.1
 width: 90%
 beginAtZero: true

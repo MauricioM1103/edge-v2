@@ -4,19 +4,19 @@ rank: 4
 status: "tested"
 as_form: "pair at default settings"
 extends_reference_repo: false
-net_units: 1.112
-net_units_strict: -7.323
-net_units_generous: 7.824
-fee_units: 20.311
-cents_per_100: 2.491
-fill_rate: 0.086
-win_rate: 0.500
-max_drawdown: 1.494
-avg_inventory: 10.889
-turnover: 66982
-sharpe: 0.718
+net_units: 2.760
+net_units_strict: -6.053
+net_units_generous: 7.909
+fee_units: 20.302
+cents_per_100: 6.161
+fill_rate: 0.087
+win_rate: 0.509
+max_drawdown: 0.263
+avg_inventory: 10.890
+turnover: 67207
+sharpe: 3.248
 games: 230
-earlier_half_units: 2.543
+earlier_half_units: 3.316
 run: "2026-12-17 later-half comparison"
 tags: [strategy, market-making]
 ---
@@ -33,11 +33,11 @@ Defaults.
 
 | fill assumption | net units | fees (units) | cents per 100 traded | fill rate | max drawdown | avg inventory | contracts traded |
 |---|---|---|---|---|---|---|---|
-| strict | -7.32 | 4.17 | -125.3 | 0.6% | 7.32 | 4.4 | 8768 |
-| queue model | +1.11 | 20.31 | +2.5 | 8.6% | 1.49 | 10.9 | 66983 |
-| generous | +7.82 | 25.03 | +13.8 | 28.7% | 0.05 | 6.8 | 85342 |
+| strict | -6.05 | 3.84 | -123.1 | 0.5% | 6.05 | 4.5 | 7374 |
+| queue model | +2.76 | 20.30 | +6.2 | 8.7% | 0.26 | 10.9 | 67207 |
+| generous | +7.91 | 25.12 | +13.8 | 28.9% | 0.05 | 6.9 | 85683 |
 
-By sport (queue model): EPL +0.00, NBA +1.59, NCAAF -0.91, NCAAMB +0.05, NFL +0.77, NHL -0.38
+By sport (queue model): EPL +0.00, NBA +1.59, NCAAF +0.70, NCAAMB +0.01, NFL +0.84, NHL -0.38
 
 **Equity curve (queue model)**
 
@@ -46,7 +46,7 @@ type: line
 labels: ["11-14", "11-15", "11-16", "11-17", "11-18", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-04", "12-05", "12-06", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17"]
 series:
   - title: "cumulative units"
-    data: [0.01, 0.07, 0.10, 0.18, 0.30, 0.27, 0.22, 0.47, 0.47, 0.54, 0.60, 0.50, 0.39, -0.84, -0.43, -0.40, -0.40, -0.31, -0.31, -0.31, -0.17, 0.14, 0.44, 0.44, 0.45, 0.46, 1.11]
+    data: [-0.02, 0.06, 0.10, 0.17, 0.29, 0.26, 0.42, 0.65, 0.65, 0.72, 0.77, 0.68, 0.56, 0.78, 1.27, 1.29, 1.29, 1.39, 1.39, 1.39, 1.52, 1.83, 2.13, 2.13, 2.14, 2.15, 2.76]
 tension: 0.1
 width: 90%
 beginAtZero: true

@@ -45,6 +45,8 @@ SERIES = {
 LONGEST = {"KXNBAGAME": 3.0, "KXNFLGAME": 3.7, "KXNHLGAME": 3.2, "KXNCAAFGAME": 4.3, "KXNCAAMBGAME": 2.7, "KXEPLGAME": 2.2}
 SHORTEST = 1.5          # no game of these kinds closes sooner than this after it starts
 VERSION = 3
+STARTS_PATH = os.path.join(os.path.dirname(DIR), "kalshi_mm_starts.json")
+_STARTS: Dict[str, dict] = {}
 PRE_HOURS = 12          # hours of quotes kept before the estimated start
 REQUESTS = {"n": 0}     # running count, so a run can say what it cost in calls
 
@@ -89,6 +91,40 @@ def est_start(series: str, expected: Optional[int], close: int) -> Optional[int]
         if SHORTEST * 3600 <= close - s0 <= longest + 1800:
             return min(s0, close - int(SHORTEST * 3600))
     return close - longest
+
+
+def _starts() -> Dict[str, dict]:
+    if not _STARTS:
+        try:
+            with open(STARTS_PATH, "r", encoding="utf-8") as f:
+                _STARTS.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+    return _STARTS
+
+
+def real_start(event: str, fetch_missing: bool = True) -> Optional[int]:
+    """The game's scheduled start from Kalshi's own milestone for the event (saved once).
+    None when Kalshi has none."""
+    st = _starts()
+    if event in st:
+        return st[event]["start"]
+    if not fetch_missing:
+        return None
+    j = _get("/milestones", {"related_event_ticker": event, "limit": 10})
+    for ms in (j or {}).get("milestones") or []:
+        if ms.get("start_date") and event in (ms.get("primary_event_tickers") or []):
+            st[event] = {"start": _epoch(ms["start_date"]), "end": _epoch(ms["end_date"]) if ms.get("end_date") else None}
+            with open(STARTS_PATH, "w", encoding="utf-8") as f:
+                json.dump(st, f)
+            return st[event]["start"]
+    return None
+
+
+def covered(m: dict, start: int) -> bool:
+    """Does the saved tape reach this start? (Pre-game files stop five minutes after the start
+    they were saved with.)"""
+    return bool(m.get("full")) or start <= m.get("tape_to", m["start"] + 300) - 240
 
 
 def _epoch(iso: str) -> int:
@@ -156,8 +192,16 @@ def load_all() -> List[dict]:
                     d = json.load(f)
             except (OSError, ValueError):
                 continue
-            if d.get("v") == VERSION:
-                out.append(d)
+            if d.get("v") != VERSION:
+                continue
+            rs = real_start(d["event"], fetch_missing=False)
+            if rs is not None and rs != d["start"]:
+                if not covered(d, rs) or rs >= d["close"]:
+                    continue                    # tape stops before the real start: fetch again first
+                d["start"], d["start_real"] = rs, True
+            elif rs is not None:
+                d["start_real"] = True
+            out.append(d)
     return out
 
 
@@ -177,11 +221,12 @@ def fetch(market: dict, series: str, log=print, full: bool = False) -> Optional[
     file). Methods that quote during play are only run on games saved with the whole tape."""
     ticker = market["ticker"]
     hit = load(ticker)
-    if hit is not None and hit.get("v") == VERSION and (hit.get("full") or not full):
+    known = real_start(market.get("event_ticker"))
+    if hit is not None and hit.get("v") == VERSION and (hit.get("full") or not full) and (known is None or covered(hit, known)):
         return hit
     close = _epoch(market["close_time"])
     exp = market.get("expected_expiration_time") or market.get("occurrence_datetime")
-    start = est_start(series, _epoch(exp) if exp else None, close)
+    start = known if known is not None and known < close else est_start(series, _epoch(exp) if exp else None, close)
     first = max(start - PRE_HOURS * 3600, _epoch(market["open_time"]))
 
     bars: List[List[int]] = []
@@ -259,7 +304,7 @@ def fetch(market: dict, series: str, log=print, full: bool = False) -> Optional[
     out = {"ticker": ticker, "series": series, "event": market.get("event_ticker"),
            "result": 1 if res == "yes" else 0 if res == "no" else None,
            "start": start, "close": close, "volume": vol,
-           "bars": clean, "buys": buys, "sells": sells, "trade_pages": pages, "full": bool(full), "v": VERSION,
+           "bars": clean, "buys": buys, "sells": sells, "trade_pages": pages, "full": bool(full), "v": VERSION, "tape_to": last_ts, "start_real": known is not None,
            "sub": market.get("yes_sub_title")}
     # the tape must account for the bars' volume, or fills would be missing: do not keep a short one
     lim = close + 60 if full else start
