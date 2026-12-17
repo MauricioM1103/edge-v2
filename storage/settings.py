@@ -17,8 +17,9 @@ _DEFAULTS: Dict[str, Any] = {
     # Unit = this fraction of live Kalshi cash. Default 1% follows pro convention:
     # 1u = 1% of bankroll, typical plays 0.5-3u, max confidence = 5u.
     "unit_pct_of_kalshi": 0.01,
-    # Fallback bankroll used when Kalshi cash is unavailable.
-    "manual_kalshi_cash": 500.0,
+    # Fallback bankroll used when Kalshi cash is unavailable. $1,500 at the
+    # 1% unit makes one unit $15.
+    "manual_kalshi_cash": 1500.0,
     # Lines display
     "primary_book": "kalshi",
     "fallback_book": "DraftKings",
@@ -30,9 +31,12 @@ _DEFAULTS: Dict[str, Any] = {
     # trim down to only the biggest edges.
     "agent_min_edge": 0.01,
     "agent_min_books": 3,
-    # 2.5% per-bet cap means max play = 2.5u (with 1u = 1%), and 10 top picks
-    # at 2.5u each fit exactly inside the 25% daily cap. Keeps stakes human.
-    "agent_max_bet_pct": 0.025,
+    # 5% per-bet cap means max play = 5u (with 1u = 1%); five full-size picks
+    # fill the 25% daily cap.
+    "agent_max_bet_pct": 0.05,
+    # Bumped when the stake defaults change, so a saved copy of the old
+    # defaults is moved forward once and later choices are left alone.
+    "stake_defaults_v": 2,
     # Fair prob source order (configurable, default = Pinnacle sharp).
     "agent_fair_source": "pinnacle",
     # Odds API regions. "us,eu" = 2 credits/sport but unlocks offshore US books
@@ -199,11 +203,15 @@ def load() -> Dict[str, Any]:
             # the current default so stake units stay in the familiar 0.5u-5u range.
             if disk.get("unit_pct_of_kalshi") in (0.10, 0.1):
                 disk["unit_pct_of_kalshi"] = _DEFAULTS["unit_pct_of_kalshi"]
-            # Migration 3: retired 5% default produced oversized stakes. Snap
-            # anyone still on 0.05 forward to the new 2.5% default so a single
-            # pick can't dominate the daily cap.
-            if disk.get("agent_max_bet_pct") == 0.05:
-                disk["agent_max_bet_pct"] = _DEFAULTS["agent_max_bet_pct"]
+            # Migration 3: the $5 unit / 2.5u cap defaults became a $15 unit
+            # ($1,500 fallback bankroll) and a 5u cap. A saved file from before
+            # that still holding the old defaults is moved forward once.
+            if int(disk.get("stake_defaults_v") or 1) < 2:
+                if disk.get("manual_kalshi_cash") in (None, 500, 500.0):
+                    disk["manual_kalshi_cash"] = _DEFAULTS["manual_kalshi_cash"]
+                if disk.get("agent_max_bet_pct") in (None, 0.025):
+                    disk["agent_max_bet_pct"] = _DEFAULTS["agent_max_bet_pct"]
+                disk["stake_defaults_v"] = 2
             # Migration 4: unit_pct that got dialed below 0.5% makes stake
             # units read as 20u / 30u / 50u which is confusing. Pin to default.
             upct = disk.get("unit_pct_of_kalshi")

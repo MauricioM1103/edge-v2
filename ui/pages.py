@@ -1348,7 +1348,7 @@ def _render_capper_rail(top: list, kalshi_cash: float, settings: dict):
     ):
         try:
             st.session_state["_capper_parlay"] = capper_calc.build_capper_parlay(
-                edges=top, bankroll=float(kalshi_cash or 500.0),
+                edges=top, bankroll=float(kalshi_cash or 1500.0),
                 kelly_mult=float(saved_cfg.get("agent_kelly") or 0.25),
             )
         except Exception as _ex:
@@ -1394,10 +1394,10 @@ def _render_capper_rail(top: list, kalshi_cash: float, settings: dict):
                  help="Writes the parlay to the ledger as its own row. Each leg grades against "
                       "its own game; a pushed leg drops out without killing the parlay."):
         unit_pct = settings.get("unit_pct") or 0.01
-        unit_dollars = (kalshi_cash or 500.0) * unit_pct
+        unit_dollars = (kalshi_cash or 1500.0) * unit_pct
         try:
             stored = picks_store.log_capper_parlay(
-                _parlay, bankroll=float(kalshi_cash or 500.0), unit_dollars=float(unit_dollars or 1.0),
+                _parlay, bankroll=float(kalshi_cash or 1500.0), unit_dollars=float(unit_dollars or 1.0),
             )
         except Exception as _ex:
             st.warning(f"Could not log parlay: {_ex}")
@@ -2268,7 +2268,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     # stake on non-positive-edge picks, so stake sizing stays honest.
     min_edge_log = settings.get("agent_min_edge") or 0.01
     min_edge_scan = -1.0
-    max_bet = settings.get("agent_max_bet_pct") or 0.025
+    max_bet = settings.get("agent_max_bet_pct") or 0.05
     daily_cap_pct = saved_cfg.get("daily_exposure_cap_pct", 0.25)
 
     if not kalshi_cash or kalshi_cash <= 0:
@@ -3297,7 +3297,7 @@ def _render_analysis_boards(top_picks, settings, kalshi_cash):
     unit_pct = settings.get("unit_pct") or 0.01
     unit_dollars = kalshi_cash * unit_pct
     kelly_mult = settings.get("agent_kelly") or 0.25
-    max_bet = settings.get("agent_max_bet_pct") or 0.025
+    max_bet = settings.get("agent_max_bet_pct") or 0.05
     daily_cap_pct = saved_cfg.get("daily_exposure_cap_pct", 0.25)
 
     def _units_rounded(dollars):

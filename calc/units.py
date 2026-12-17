@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Optional
 
 UNIT_MIN = 0.5
-UNIT_MAX = 3.0
+UNIT_MAX = 5.0
 UNIT_STEP = 0.5
 
 

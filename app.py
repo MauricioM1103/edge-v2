@@ -129,7 +129,7 @@ def _sidebar_settings() -> dict:
         else:
             st.caption("Not connected — bankroll sizing uses the last known value.")
 
-        kalshi_cash = float(live_usd) if live_usd is not None else float(saved.get("manual_kalshi_cash") or 500.0)
+        kalshi_cash = float(live_usd) if live_usd is not None else float(saved.get("manual_kalshi_cash") or 1500.0)
         kalshi_source = live_src or ("saved" if kalshi_cash else None)
 
         # Unit = X% of (live) Kalshi cash. 1% follows pro convention.
@@ -145,7 +145,7 @@ def _sidebar_settings() -> dict:
         if abs(unit_pct_of_kalshi - saved.get("unit_pct_of_kalshi", 0.01)) > 1e-6:
             settings_store.save({"unit_pct_of_kalshi": unit_pct_of_kalshi})
         unit_dollars = kalshi_cash * unit_pct_of_kalshi
-        st.caption(f"1u = **${unit_dollars:,.2f}** · max bet {(settings_store.load().get('agent_max_bet_pct', 0.025))/unit_pct_of_kalshi:.1f}u · daily cap {(settings_store.load().get('daily_exposure_cap_pct', 0.25))/unit_pct_of_kalshi:.1f}u")
+        st.caption(f"1u = **${unit_dollars:,.2f}** · max bet {(settings_store.load().get('agent_max_bet_pct', 0.05))/unit_pct_of_kalshi:.1f}u · daily cap {(settings_store.load().get('daily_exposure_cap_pct', 0.25))/unit_pct_of_kalshi:.1f}u")
 
         # ----- PRIMARY BOOK (sets which book shows in each game card's lines block) -----
         st.markdown("#### Lines display")
@@ -224,13 +224,13 @@ def _sidebar_settings() -> dict:
         agent_max_bet_pct = st.slider(
             "Max bet per edge (%)",
             min_value=0.5, max_value=15.0,
-            value=float(saved.get("agent_max_bet_pct", 0.025)) * 100,
+            value=float(saved.get("agent_max_bet_pct", 0.05)) * 100,
             step=0.5,
             key="sb_agent_max_bet",
             help="Hard cap on any single stake, as % of Kalshi cash. "
-                 "2.5% keeps the 25% daily cap funding 10 picks.",
+                 "5% is a 5-unit top play when one unit is 1%.",
         ) / 100.0
-        if abs(agent_max_bet_pct - saved.get("agent_max_bet_pct", 0.025)) > 1e-6:
+        if abs(agent_max_bet_pct - saved.get("agent_max_bet_pct", 0.05)) > 1e-6:
             settings_store.save({"agent_max_bet_pct": agent_max_bet_pct})
 
         agent_picks_shown = st.select_slider(
