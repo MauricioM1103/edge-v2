@@ -1171,7 +1171,7 @@ def inject(theme: str = "dark"):
     # separate calls: concatenating them into one markdown block makes the
     # markdown parser swallow the base stylesheet.)
     from ui.layout_c import LAYOUT_C_CSS
-    from ui.tote import FONT_LINK, TOTE_CSS
+    from ui.tote import FONT_LINK, HOSTED_CSS, TOTE_CSS
     from ui.desk_style import DESK_CSS
     anchor = chr(10) + '<div class="edge-css-anchor"></div>'
     st.markdown(FONT_LINK + anchor, unsafe_allow_html=True)
@@ -1187,3 +1187,9 @@ def inject(theme: str = "dark"):
     st.markdown(f'<style>{DESK_CSS}</style>' + anchor, unsafe_allow_html=True)
     # The look (tokens, faces, board lines, tickets) goes last and wins.
     st.markdown(TOTE_CSS + anchor, unsafe_allow_html=True)
+    try:
+        host = str(st.context.headers.get("Host") or "")
+    except Exception:
+        host = ""
+    if host.endswith(".streamlit.app"):
+        st.markdown(HOSTED_CSS + anchor, unsafe_allow_html=True)

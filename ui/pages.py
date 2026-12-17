@@ -2960,10 +2960,10 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         # merely listed the market put a shop book's edge under Kalshi's name.
         if (e.get("book") or "") == "Kalshi" and kcents is not None:
             cell = ('<span style="color:var(--accent); font-weight:600;">Kalshi</span> '
-                    f'<span style="color:var(--muted); font-size:10.5px;">({int(kcents)}¢ ask + fee)</span>')
+                    f'<span class="bk-ref" style="color:var(--muted); font-size:10.5px;">({int(kcents)}¢ ask + fee)</span>')
             return (cell, best_price)
         best_book = _esc_row(e.get("book", "?"))
-        ref = (f' <span style="color:var(--muted); font-size:10.5px;">· Kalshi {int(kcents)}¢</span>'
+        ref = (f' <span class="bk-ref" style="color:var(--muted); font-size:10.5px;">· Kalshi {int(kcents)}¢</span>'
                if kcents is not None else "")
         return (f'{best_book}{ref}', best_price)
 
@@ -3017,7 +3017,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
                f'<div class="bd-nums"><span>book {book_imp_pct:.1f}%</span><span>fair {fair_pct:.1f}%</span></div>')
         # Edges the daily cap left unfunded (highlight) stay board lines: a
         # ticket always means the pick was taken.
-        if row_state == "actionable" and not highlight:
+        if row_state == "actionable" and not highlight and (stake_u > 0 or e.get("agent_pick")):
             # A pick worth taking leaves the board as a paper ticket.
             stake_txt = (f'{stake_u:.1f}u, ${stake_d:,.2f}' if stake_u > 0 else "no stake set")
             return (
@@ -3031,8 +3031,9 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
                 f'</article>'
             )
         lamp = {"win": " won", "loss": " lost"}.get(grade, "")
-        if highlight and row_state == "actionable":
-            row_state = "watch capped"
+        if row_state == "actionable":
+            # a real edge with no stake behind it: capped out, or too thin to size
+            row_state = "watch unfunded"
         return (
             f'<div class="bd-line {row_state}{lamp}">'
             f'<i class="bd-lamp"></i>'
@@ -3040,7 +3041,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             f'<div class="bd-pick">{side_label}</div>{gm}</div>'
             f'<div class="bd-fair">{bar}</div>'
             f'<div class="bd-odds"><div class="bd-px">{price_disp}</div>'
-            f'<div class="bd-sub">{book_cell_html} <span class="{edge_cls}">{edge_pct:+.1f}%</span></div></div>'
+            f'<div class="bd-sub">{book_cell_html} <b class="bd-edge {edge_cls}">{edge_pct:+.1f}%</b></div></div>'
             f'</div>'
         )
 

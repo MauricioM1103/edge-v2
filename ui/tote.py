@@ -90,6 +90,7 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .kpi-strip, .metric-grid{ background:transparent !important; border:0 !important; border-top:1px solid var(--rule) !important; border-bottom:1px solid var(--rule) !important; border-radius:0 !important; }
 .kpi-strip .kpi, .metric-card{ background:transparent !important; flex-direction:column-reverse !important; gap:3px !important; }
 .kpi-strip .v, .metric-card .value, .metric-card .v{ font-family:var(--f-display) !important; font-weight:800 !important; font-size:30px !important; line-height:1 !important; color:var(--accent) !important; letter-spacing:.01em; }
+.metric-card .value.good, .kpi-strip .v.up{ color:var(--good) !important; } .metric-card .value.bad, .kpi-strip .v.bad{ color:var(--bad) !important; }
 .kpi-strip .k, .kpi-strip .l, .metric-card .label{ font-family:var(--f-body) !important; text-transform:none !important; letter-spacing:0 !important; font-size:12.5px !important; color:var(--muted) !important; }
 
 /* ---------- the ticket (paper) ---------- */
@@ -146,6 +147,7 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .bd-line.pass .bd-px, .bd-line.settled .bd-px{ color:var(--muted-dim); }
 .bd-sub{ font-size:12.5px; color:var(--muted); margin-top:5px; overflow-wrap:anywhere; }
 .bd-sub .good{ font-weight:700; }
+.bd-edge{ font-weight:600; }
 .bd-line.watch .bd-sub .bad, .bd-line.watch .bd-sub .muted{ color:var(--muted) !important; }
 .bd-fair{ display:none; }
 .bd-tickets{ display:grid; gap:16px; margin:6px 0 18px; }
@@ -241,17 +243,18 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 @media (max-width: 760px){
   section.main > div.block-container, [data-testid="stMainBlockContainer"]{ padding-left:14px !important; padding-right:14px !important; padding-bottom:150px !important; }
   /* page tabs pinned to the bottom edge */
-  .st-key-nav_page{ position:fixed; left:0; right:0; bottom:0; z-index:70; background:var(--well); border-top:1px solid var(--rule); padding:0 54px env(safe-area-inset-bottom) 4px; width:auto !important; }
+  .st-key-nav_page{ position:fixed; left:0; right:0; bottom:0; z-index:70; background:var(--well); border-top:1px solid var(--rule); padding:0 4px env(safe-area-inset-bottom) 54px; width:auto !important; }
   .st-key-nav_page [data-testid="stButtonGroup"]{ width:100%; overflow-x:auto; }
   .st-key-nav_page [data-testid="stButtonGroup"] button{ padding:14px 14px 15px !important; min-height:50px !important; font-size:13px !important; box-shadow:inset 0 3px 0 transparent; }
   .st-key-nav_page [data-testid="stButtonGroup"] button[aria-checked="true"],
   .st-key-nav_page [data-testid="stButtonGroup"] button[kind="segmented_controlActive"]{ box-shadow:inset 0 3px 0 var(--accent) !important; }
   .slipbar{ bottom:calc(58px + env(safe-area-inset-bottom)); width:calc(100vw - 16px); padding:9px 14px; }
   .slipbar b{ font-size:24px; }
-  /* the settings opener becomes the last slot of the tab bar */
+  .bd-sub .bk-ref, .tk-bk .bk-ref{ display:none; } .bd-edge{ display:block; margin-top:2px; }
+  /* the settings opener becomes the first slot of the tab bar */
   .stApp [data-testid="stExpandSidebarButton"], .stApp [data-testid="collapsedControl"], .stApp [data-testid="stSidebarCollapsedControl"],
   .stApp button[aria-label="Expand sidebar"], .stApp button[aria-label*="idebar" i][kind="headerNoPadding"]{
-    top:auto !important; bottom:calc(3px + env(safe-area-inset-bottom)) !important; left:auto !important; right:4px !important;
+    top:auto !important; bottom:calc(3px + env(safe-area-inset-bottom)) !important; left:4px !important; right:auto !important;
     min-width:44px !important; width:44px !important; min-height:44px !important; padding:0 !important; border-radius:var(--r-md) !important;
   }
   .desk-head .dh1{ font-size:44px; } .desk-head .dh1 span{ display:block; margin:8px 0 0; }
@@ -302,3 +305,12 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 }
 </style>
 """
+
+# Streamlit Community Cloud pins its own badges over the bottom-right corner of
+# a hosted app; on a phone the tab bar keeps clear of them.
+HOSTED_CSS = """
+<style>
+@media (max-width:760px){ .st-key-nav_page{ padding-right:128px !important; } }
+</style>
+"""
+
