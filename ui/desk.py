@@ -410,9 +410,10 @@ def render_desk(settings: dict):
     # Record the card (first sight only, pre-game only) and grade finished games.
     new = 0
     try:
-        new = 0 if demo else agent_ledger.log_card(rows)
         if not demo:
-            agent_ledger.log_trial(rows)
+            new = agent_ledger.log_card(rows, push=False)
+            if new + agent_ledger.log_trial(rows, push=False):
+                agent_ledger.push()          # one save for both, not two seconds apart
         last = st.session_state.get("_desk_settled_at") or 0.0
         now_ts = datetime.now(timezone.utc).timestamp()
         if now_ts - last > 300:

@@ -200,8 +200,15 @@ def row_from_edge(e: dict, now_iso: str) -> dict:
     }
 
 
-def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = None) -> int:
-    """Record the agent's picks among `edges`. Returns how many were new."""
+def push(path: Optional[str] = None) -> None:
+    """Send the record to its stored copy now. For callers that wrote with push=False."""
+    _sync(path or default_path(), force=True)
+
+
+def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = None, push: bool = True) -> int:
+    """Record the agent's picks among `edges`. Returns how many were new. `push` False leaves sending the
+    stored copy to the caller (see push()), so two writes in one scan are sent once: two saves seconds apart
+    can be refused as a conflict."""
     file_path = path or default_path()
     now = now or datetime.now(timezone.utc)
     now_iso = now.isoformat(timespec="seconds")
@@ -229,12 +236,12 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     if touched and not new:
         # keep last_seen fresh without rewriting on every scan: once a minute is plenty
         _touch(file_path, {id_: now_iso for id_ in (p.get("id") for p in slots.values()) if id_}, existing)
-    if new:
+    if new and push:
         _sync(file_path, force=True)
     return new
 
 
-def log_trial(edges: list, path: Optional[str] = None, now: Optional[datetime] = None) -> int:
+def log_trial(edges: list, path: Optional[str] = None, now: Optional[datetime] = None, push: bool = True) -> int:
     """Record the trial version's picks among `edges` (rows carrying `trial_pick`). One unit each, one row a
     game, first sight only, before the game starts. Returns how many were new. The agent's rows are not read
     or changed."""
@@ -260,7 +267,7 @@ def log_trial(edges: list, path: Optional[str] = None, now: Optional[datetime] =
         picks_store.add_pick(row, path=file_path)
         games.add(game)
         new += 1
-    if new:
+    if new and push:
         _sync(file_path, force=True)
     return new
 
