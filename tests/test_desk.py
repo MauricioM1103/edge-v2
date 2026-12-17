@@ -155,6 +155,60 @@ def test_trial_version():
     check("and is scored like any record", (r["wins"], r["losses"], r["open"]) == (1, 1, 1) and r["verdict"] == "too early")
 
 
+def test_cells_trial():
+    print("== the per sport and market trial")
+    from calc import trial as T
+    from calc import filters as F
+    def bet(sport="nhl", market="totals", price=-110, fair=0.52, label="Under 5.5", raw=None, **kw):
+        e = {"event_id": kw.pop("event", "g1"), "_sport": sport, "market": raw or market, "side_label": label, "price": price,
+             "fair_prob": fair, "point": 5.5, "start_utc": "2026-12-20T00:00:00+00:00", **kw}
+        return F.from_edge(e)
+    check("every sport and market has an entry", set(T.RULES) == {(s, m) for s in T.SPORTS for m in T.MARKETS})
+    check("the agent's own numbers are the base", (T.AGENT["lo"], T.AGENT["hi"], T.AGENT["gap"]) == (1.60, 2.05, 1.5))
+    b = bet()
+    check("hockey totals: form that is merely not against is enough", T.takes(b, "neutral") is not None and T.takes(b, "supports") is not None)
+    check("but form against is not", T.takes(b, "contradicts") is None and T.takes(b, None) is None)
+    check("two more checks against than for is a veto", T.takes(b, "supports", 0, 2) is None and T.takes(b, "supports", 1, 2) is not None)
+    check("a market it sits out is never taken", T.takes(bet(market="spreads", label="A -1.5"), "supports") is None)
+    check("football totals keep the agent's rule: form must support", T.takes(bet("nfl"), "neutral") is None and T.takes(bet("nfl"), "supports"))
+    check("hockey moneylines may run to 2.25", T.takes(bet(market="h2h", price=+120, fair=0.46, label="A"), "supports") is not None
+          and T.takes(bet(market="h2h", price=+130, fair=0.46, label="A"), "supports") is None)
+    check("baseball handicaps may start at 1.50", T.takes(bet("mlb", "spreads", price=-190, fair=0.66, label="A +1.5"), "supports") is not None
+          and T.takes(bet("mlb", "spreads", price=-210, fair=0.68, label="A +1.5"), "supports") is None)
+    check("a price too far behind the sharp line is out", T.takes(bet(price=-110, fair=0.50), "supports") is None)
+    check("first halves, props and other sports are not part of it", not T.looks(bet(raw="totals_h1")) and not T.looks(bet(is_prop=True))
+          and not T.looks(bet("tennis", "h2h", label="A")))
+    two = [dict(bet(), edge_pp=-1.0), dict(bet(market="h2h", price=+100, fair=0.5, label="A"), edge_pp=0.0), dict(bet(event="g2"), edge_pp=-0.5)]
+    kept = T.one_per_game(two)
+    check("one pick a game: the best price against the sharp line", sorted((k["game_id"], k["market"]) for k in kept) == [("g1", "h2h"), ("g2", "totals")])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "agent_picks.json")
+        e, now = edge()
+        check("the agent's pick is recorded as before", L.log_card([e], path=path, now=now) == 1)
+        t, _ = edge(agent_pick=False, trial_pick={"key": "cells", "rule": "form only has to be not against", "form": "neutral", "reads": {}})
+        check("the trial may record the same game market beside it", L.log_trial([t], path=path, now=now) == 1 and len(L.list_picks(path)) == 2)
+        row = [p for p in L.list_picks(path) if L.is_trial(p)][0]
+        check("at one unit, marked as the trial's", row["risk_units"] == 1.0 and row["trial"] == "cells" and row["source"] == L.TRIAL_SOURCE
+              and row["trial_rule"] == "form only has to be not against")
+        check("a later scan does not add it again", L.log_trial([t], path=path, now=now + dt.timedelta(minutes=5)) == 0)
+        o, _ = edge(label="Over 5.5", agent_pick=False, trial_pick={"key": "cells", "rule": "x", "form": "supports"})
+        check("nor a second pick in the same game", L.log_trial([o], path=path, now=now) == 0 and len(L.list_picks(path)) == 2)
+        late, _ = edge(event="g9", start_in_h=-1, agent_pick=False, trial_pick={"key": "cells", "rule": "x"})
+        check("a started game is not recorded", L.log_trial([late], path=path, now=now) == 0)
+        t2, _ = edge(event="g7", agent_pick=False, trial_pick={"key": "cells", "rule": "x", "form": "supports"})
+        a2, _ = edge(event="g7")
+        check("a trial row never blocks the agent's own pick on that market",
+              L.log_trial([t2], path=path, now=now) == 1 and L.log_card([a2], path=path, now=now) == 1)
+        rows = L.list_picks(path)
+        check("merging two copies keeps both kinds of row", len(L.merge(rows, rows)) == 4 and len(L.merge(rows[:2], rows[2:])) == 4)
+        picks = [D.from_ledger(p) for p in rows]
+        check("the agent's record leaves the trial's rows out", len(D.agent_picks(picks)) == 2 and all(not p["trial"] for p in D.agent_picks(picks)))
+        check("the trial's record is its own rows only", len(D.variant_picks(picks, "cells", forward_only=False)) == 2)
+        check("and the sports trial still slices the agent's rows only", all(not p["trial"] for p in D.variant_picks(picks, "focus", forward_only=False)))
+    check("the trial's start day and sports match its rules", D.VARIANTS["cells"]["since"] == T.SINCE and D.VARIANTS["cells"]["sports"] == T.SPORTS)
+
+
 def test_ledger():
     print("== paper ledger")
     with tempfile.TemporaryDirectory() as tmp:
@@ -195,6 +249,7 @@ if __name__ == "__main__":
     test_equity_and_breakdowns()
     test_backtest_shape()
     test_trial_version()
+    test_cells_trial()
     test_ledger()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
     sys.exit(1 if FAILS else 0)

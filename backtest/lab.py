@@ -48,7 +48,7 @@ MIN_DEC, MAX_DEC = 1.25, 5.0
 # 1. dataset
 # --------------------------------------------------------------------------
 def build(start: dt.date, end: dt.date, sports=None, step: int = 2, max_credits: int = 0, log=print,
-          plan_only: bool = False) -> dict:
+          plan_only: bool = False, min_dec: float = MIN_DEC) -> dict:
     """Price, describe and grade every offer in [start, end]. Returns
     {"rows": [...], "spent", "missing", "snapshots", "games"}."""
     from apis import form
@@ -83,7 +83,7 @@ def build(start: dt.date, end: dt.date, sports=None, step: int = 2, max_credits:
     rows, ungraded = [], 0
     for g in games:
         for b in FB.candidates(g):
-            if not (MIN_DEC <= b["dec"] <= MAX_DEC):
+            if not (min_dec <= b["dec"] <= MAX_DEC):
                 continue
             res = W.result_for(b, by_day[b["sport"]])
             if res is None:
@@ -105,6 +105,7 @@ def build(start: dt.date, end: dt.date, sports=None, step: int = 2, max_credits:
                 "home_team": b["home_team"], "away_team": b["away_team"], "day": b["day"], "lead_h": round(b["lead_h"], 2),
                 "fair": round(b["fair"], 5), "dec": round(b["dec"], 4), "book": b["book"], "edge_pp": round(b["edge_pp"], 3),
                 "is_fav": b.get("is_fav"), "form": fm["verdict"], "reads": rd,
+                **line_move(b, by_id.get(b["game_id"])),
                 "pl": round(FB.grade(b, res), 4), "score": f"{res['away']}-{res['home']}",
             })
     rows.sort(key=lambda r: (r["day"], r["game_id"], r["market"], r["side"]))
@@ -130,6 +131,43 @@ def _reads(b, game, season, rt, day8) -> dict:
         out["move"] = R.move(then, {"fair": b["fair"], "point": pt}, mk, side)
         out["exchange"] = R.exchange(b["fair"], R.book_line(game, R.EXCHANGES, mk, name, pt, same_point=True))
     return {k: v["verdict"] for k, v in out.items()}
+
+
+def line_move(b: dict, game: Optional[dict]) -> dict:
+    """How far the sharp book moved on this side between the first snapshot
+    that listed the game and the one the offer is priced from.
+
+    move_pp: change in its no-vig win chance, in points (+ = toward this side).
+    move_pt: change in the handicap or total, in the side's favour (+0.5 means
+             the number moved half a point toward this side); 0 for moneylines.
+    prev_h:  hours between the two snapshots.
+    All three are None when there is no earlier sharp line."""
+    from calc import reads as R
+    none = {"move_pp": None, "move_pt": None, "prev_h": None}
+    prev = (game or {}).get("_prev")
+    name = R.outcome_name(game or {}, b["market"], b["side"])
+    if not prev or not name:
+        return none
+    then = R.book_line(prev, ("pinnacle",), b["market"], name)
+    if not then:
+        return none
+    pt = 0.0
+    p0, p1 = then.get("point"), b.get("point")
+    if b["market"] != "h2h" and p0 is not None and p1 is not None:
+        d = float(p1) - float(p0)
+        pt = (d if b["side"] == "over" else -d) if b["market"] == "totals" else -d
+        if b["market"] == "totals" and b["side"] not in ("over", "under"):
+            pt = 0.0
+    hours = None
+    try:
+        hours = round((_ts(game.get("_snap")) - _ts(prev.get("_snap"))).total_seconds() / 3600.0, 1)
+    except (TypeError, ValueError, AttributeError):
+        pass
+    return {"move_pp": round((float(b["fair"]) - float(then["fair"])) * 100.0, 2), "move_pt": round(pt, 2), "prev_h": hours}
+
+
+def _ts(s):
+    return dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
 
 
 def save(name: str, data: dict) -> str:
@@ -233,6 +271,86 @@ def rule(min_dec=MIN_DEC, max_dec=MAX_DEC, min_edge=None, max_edge=None, min_fai
             out.append(b)
         return one_per_game(out, rank, per_day)
     return pick
+
+
+def move_strength(r: dict) -> Optional[float]:
+    """One number for "the sharp line moved toward this side": the handicap or
+    total move in points when the number itself changed, otherwise the change
+    in win chance. None when no earlier line is known."""
+    if r.get("move_pp") is None:
+        return None
+    pt = r.get("move_pt") or 0.0
+    return pt * 10.0 if pt else float(r["move_pp"])
+
+
+def sharp_move(min_pp: float = 1.5, min_pt: float = 0.25, fade: bool = False, min_dec: float = MIN_DEC, max_dec: float = MAX_DEC,
+               markets=None, sports=None, max_gap: Optional[float] = None, per_day: Optional[int] = None):
+    """Back the side the sharp line has moved toward (or, with `fade`, the side
+    it moved away from). A handicap or total whose number changed counts when
+    it moved at least `min_pt` its way (win chances at two different numbers
+    cannot be compared, so the number decides); anything else counts when the
+    win chance moved `min_pp`.
+    `max_gap` is the most the price may sit below the sharp line, in points."""
+    def pick(rows: List[dict]) -> List[dict]:
+        out = []
+        for b in rows:
+            if b.get("move_pp") is None or not (min_dec <= b["dec"] <= max_dec):
+                continue
+            if markets is not None and b["market"] not in markets:
+                continue
+            if sports is not None and b["sport"] not in sports:
+                continue
+            if max_gap is not None and b["edge_pp"] < -max_gap:
+                continue
+            pt, pp = b.get("move_pt") or 0.0, b["move_pp"]
+            if fade:
+                pt, pp = -pt, -pp
+            if pt:
+                if pt < min_pt:
+                    continue
+            elif pp < min_pp:
+                continue
+            out.append(b)
+        sign = -1.0 if fade else 1.0
+        return one_per_game(out, lambda b: sign * (move_strength(b) or 0.0), per_day)
+    return pick
+
+
+def pairs(legs: List[dict], lo: float, hi: float, rank: Callable[[dict], float] = lambda b: b["fair"],
+          same_book: bool = True) -> List[dict]:
+    """Two-leg bets from one day's legs: best-ranked leg first, joined to the
+    next unused leg from another game whose combined price lands in [lo, hi].
+    Each leg is used once. A pushed leg leaves a single on the other one.
+    With `same_book` both legs must be priced at one book, since a two-leg
+    bet cannot be split across two."""
+    days: Dict[str, List[dict]] = {}
+    for b in legs:
+        days.setdefault(b["day"], []).append(b)
+    out = []
+    for day in sorted(days):
+        pool = sorted(days[day], key=rank, reverse=True)
+        used: set = set()
+        for i, a in enumerate(pool):
+            if i in used:
+                continue
+            for j in range(i + 1, len(pool)):
+                c = pool[j]
+                if j in used or c["game_id"] == a["game_id"] or not (lo <= a["dec"] * c["dec"] <= hi):
+                    continue
+                if same_book and a.get("book") != c.get("book"):
+                    continue
+                used.update((i, j))
+                dec = a["dec"] * c["dec"]
+                if a["pl"] < 0 or c["pl"] < 0:
+                    pl = -1.0
+                elif a["pl"] == 0 or c["pl"] == 0:
+                    pl = a["pl"] + c["pl"]
+                else:
+                    pl = dec - 1.0
+                out.append({"game_id": a["game_id"] + "+" + c["game_id"], "day": day, "dec": round(dec, 4), "pl": round(pl, 4),
+                            "sport": a["sport"] if a["sport"] == c["sport"] else "mixed", "market": "pair", "legs": [a, c]})
+                break
+    return out
 
 
 def features(b: dict) -> List[str]:

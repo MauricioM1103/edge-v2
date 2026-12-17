@@ -28,11 +28,12 @@ if __name__ == "__main__":
     ap.add_argument("--end", default=(dt.date.today() - dt.timedelta(days=1)).isoformat())
     ap.add_argument("--start", default=None)
     ap.add_argument("--name", default="two_years")
+    ap.add_argument("--min-dec", type=float, default=lab.MIN_DEC, help="keep prices down to this (default 1.25)")
     a = ap.parse_args()
     end = dt.date.fromisoformat(a.end)
     start = dt.date.fromisoformat(a.start) if a.start else end.replace(year=end.year - 2) + dt.timedelta(days=1)
     t0 = time.time()
-    r = lab.build(start, end, step=a.step, max_credits=0 if a.plan else a.max_credits, plan_only=a.plan)
+    r = lab.build(start, end, step=a.step, max_credits=0 if a.plan else a.max_credits, plan_only=a.plan, min_dec=a.min_dec)
     if a.plan:
         print(f"{start} to {end}, step {a.step}: {r['snapshots']} snapshots, {r['on_disk']} on disk, "
               f"{r['to_buy']} to buy = {r['to_buy'] * W.COST} credits", r["by_sport"])

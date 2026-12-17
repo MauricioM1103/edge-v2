@@ -238,7 +238,16 @@ def backtest_picks(folder: Optional[str] = None) -> List[dict]:
 #: else. Seen only after every period had been looked at: hindsight.
 VARIANTS = {
     "focus": {"name": "NHL, NBA and college football only", "sports": ("nhl", "nba", "ncaaf"), "since": "2026-12-11"},
+    # Its own rule in each sport and market (calc/trial.py). It takes some
+    # prices the agent passes on, so it keeps its own rows in the paper record.
+    "cells": {"name": "A rule for each sport and market", "sports": ("nfl", "ncaaf", "nba", "nhl", "mlb", "epl"),
+              "since": "2026-12-17", "own": True},
 }
+
+
+def _own_record(key: str) -> bool:
+    """A trial that makes picks the agent does not is recorded as its own rows, not sliced from the agent's."""
+    return bool(VARIANTS[key].get("own"))
 
 
 def variant_picks(picks: List[dict], key: str, forward_only: bool = True) -> List[dict]:
@@ -248,8 +257,15 @@ def variant_picks(picks: List[dict], key: str, forward_only: bool = True) -> Lis
     agent's picks, a day on which the agent hit its eight-a-day cap can be
     one pick short of what the version alone would have taken."""
     v = VARIANTS[key]
-    return [p for p in picks if (p.get("sport") or "").lower() in v["sports"]
+    if _own_record(key):
+        return [p for p in picks if p.get("trial") == key and (not forward_only or (p.get("day") or "") >= v["since"])]
+    return [p for p in picks if not p.get("trial") and (p.get("sport") or "").lower() in v["sports"]
             and (not forward_only or (p.get("day") or "") >= v["since"])]
+
+
+def agent_picks(picks: List[dict]) -> List[dict]:
+    """The agent's own record: everything except rows written for a trial."""
+    return [p for p in picks if not p.get("trial")]
 
 
 def since(picks: List[dict], day: str) -> List[dict]:
@@ -273,4 +289,5 @@ def from_ledger(p: dict) -> dict:
         "confidence": p.get("confidence"), "form": p.get("form"), "reads": p.get("reads") or {},
         "logged_at": p.get("created_at") or "", "id": p.get("id"), "start_utc": p.get("start_utc"),
         "fair": p.get("projected_prob"), "note": p.get("capper_note"), "steps": p.get("steps") or [],
+        "trial": p.get("trial") if (p.get("source") or "") == "handicapper-trial" else None, "rule": p.get("trial_rule"),
     }

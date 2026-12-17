@@ -113,12 +113,12 @@ def fetch_games(plan, max_credits: int, log=print) -> Tuple[List[dict], int, int
                 continue
             lead = (start - snap).total_seconds() / 3600.0
             if g.get("bookmakers"):
-                first_seen.setdefault(g["id"], (snap, g))
+                first_seen.setdefault(g["id"], (snap, dict(g, _snap=snap.isoformat())))
             if not (0.25 <= lead <= window) or not g.get("bookmakers") or g["id"] in games:
                 continue
             seen_at, earlier = first_seen[g["id"]]
             prev = earlier if (snap - seen_at).total_seconds() >= 3 * 3600 else None
-            games[g["id"]] = dict(g, _sport=sp, _start=start, _lead_h=lead, _prev=prev)
+            games[g["id"]] = dict(g, _sport=sp, _start=start, _lead_h=lead, _prev=prev, _snap=snap.isoformat())
     return list(games.values()), spent, missing
 
 
@@ -157,7 +157,11 @@ def result_for(c: dict, by_day: Dict[str, List[dict]]) -> Optional[dict]:
                 hits.append(g)
         if hits:
             break
-    return {"home": hits[0]["hs"], "away": hits[0]["as"]} if len(hits) == 1 else None
+    if len(hits) != 1:
+        return None
+    if hits[0]["hs"] == 0 and hits[0]["as"] == 0 and (c.get("sport") or c.get("_sport")) != "epl":
+        return None            # 0-0 outside soccer is a postponed game listed as final, not a result
+    return {"home": hits[0]["hs"], "away": hits[0]["as"]}
 
 
 # ---------------------------------------------------------------- the agent

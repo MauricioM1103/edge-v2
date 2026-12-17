@@ -336,20 +336,44 @@ def _record_view(picks: List[dict], title: str, sub: str):
     html(log_html(picks))
 
 
-def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus"):
-    """A narrower version of the agent, tested on new games only."""
+def _rules_table_html() -> str:
+    from calc import trial as T
+    names = {"nfl": "NFL", "ncaaf": "College football", "nba": "NBA", "nhl": "NHL", "mlb": "MLB", "epl": "Premier League"}
+    cell = lambda t: f'<td class="tb-note">{"Sits out" if t == "sits out" else esc(t[0].upper() + t[1:])}</td>'
+    body = "".join(f'<tr><th scope="row">{esc(names.get(r["sport"], r["sport"]))}</th>{cell(r["h2h"])}{cell(r["spreads"])}{cell(r["totals"])}</tr>'
+                   for r in T.table())
+    return ('<section class="dtable"><div class="dh4" role="heading" aria-level="4">The rule in each sport and market</div>'
+            '<table><thead><tr><th scope="col">Sport</th><th scope="col">Moneyline</th>'
+            f'<th scope="col">Handicap</th><th scope="col">Total</th></tr></thead><tbody>{body}</tbody></table></section>')
+
+
+def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus", everything: Optional[List[dict]] = None):
+    """A version of the agent tested on new games only. `paper` is the agent's own record; `everything` also
+    holds the rows a trial wrote for itself."""
     v = D.VARIANTS[key]
+    own = bool(v.get("own"))
     start = datetime.strptime(v["since"], "%Y-%m-%d").strftime("%b %d, %Y").replace(" 0", " ")
-    trial = D.variant_picks(paper, key)
+    trial = D.variant_picks(everything if own and everything is not None else paper, key)
     whole = D.since(paper, v["since"])
-    html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Looking back over two years, most of the agent\'s profit came '
-         f'from these sports. That was noticed after the fact, so it proves nothing yet. This page counts only games from {esc(start)} on, '
-         f'and the agent itself still bets every sport.</div>')
+    if own:
+        from calc import trial as T
+        bt = T.BACKTEST
+        whole = [p for p in whole if (p.get("sport") or "").lower() in v["sports"]]
+        html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Each sport and market gets the agent\'s rules loosened or '
+             f'tightened a little, or is skipped. Tested month by month on two years of past games without seeing ahead, it made '
+             f'{bt["net"]:+.1f}u on {bt["bets"]} one-unit bets ({bt["roi"]:+.1f}%), against {bt["agent_net"]:+.1f}u on {bt["agent_bets"]} '
+             f'for the agent unchanged. That is no better, and both are within the {bt["luck"]:.0f}u that luck alone could produce. '
+             f'It is here to be measured on new games from {esc(start)}: one unit a pick, recorded before the game, and the agent\'s own '
+             f'card is not changed by it.</div>')
+    else:
+        html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Looking back over two years, most of the agent\'s profit came '
+             f'from these sports. That was noticed after the fact, so it proves nothing yet. This page counts only games from {esc(start)} on, '
+             f'and the agent itself still bets every sport.</div>')
     a, b = st.columns(2, gap="medium")
     with a:
         html(ruler_html(D.record(trial), "Trial version", f"its picks since {start}"))
     with b:
-        html(ruler_html(D.record(whole), "The agent, same days", "every sport, for comparison"))
+        html(ruler_html(D.record(whole), "The agent, same days", "the same six sports" if own else "every sport, for comparison"))
     rt, rw = D.record(trial), D.record(whole)
     if rt["n"] < D.MIN_SAMPLE:
         html(f'<p class="desk-note">Too early to compare: {rt["n"]} settled trial picks so far, and fewer than {D.MIN_SAMPLE} says nothing. '
@@ -357,8 +381,11 @@ def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus"):
     elif rt["roi"] is not None and rw["roi"] is not None:
         html(f'<p class="desk-note">So far the trial version returns {rt["roi"]:+.1f}% on {rt["n"]} picks against {rw["roi"]:+.1f}% '
              f'on {rw["n"]} for the full agent. With these counts a gap of several points is still ordinary luck.</p>')
-    html(ruler_html(D.record(D.variant_picks(backtest, key, forward_only=False)), "What suggested it",
-                    "the same sports in the backtest: hindsight, not evidence"))
+    if own:
+        html(_rules_table_html())
+    else:
+        html(ruler_html(D.record(D.variant_picks(backtest, key, forward_only=False)), "What suggested it",
+                        "the same sports in the backtest: hindsight, not evidence"))
     if trial:
         html(log_html(trial))
 
@@ -384,6 +411,8 @@ def render_desk(settings: dict):
     new = 0
     try:
         new = 0 if demo else agent_ledger.log_card(rows)
+        if not demo:
+            agent_ledger.log_trial(rows)
         last = st.session_state.get("_desk_settled_at") or 0.0
         now_ts = datetime.now(timezone.utc).timestamp()
         if now_ts - last > 300:
@@ -391,7 +420,8 @@ def render_desk(settings: dict):
             st.session_state["_desk_settled_at"] = now_ts
     except Exception as ex:  # the page still draws if the ledger cannot be written
         html(f'<div class="hint warn">The paper record could not be updated: {esc(ex)}</div>')
-    paper = _paper()
+    everything = _paper()
+    paper = D.agent_picks(everything)       # rows a trial version wrote for itself are not the agent's record
     backtest = _backtest()
 
     unit_dollars = float(settings.get("kalshi_cash") or 0) * float(settings.get("unit_pct") or 0.01)
@@ -445,7 +475,9 @@ def render_desk(settings: dict):
         src = st.segmented_control("Record source", ["Live paper record", "Backtest", "On trial"], default="Live paper record",
                                    key="desk_record_src", label_visibility="collapsed") or "Live paper record"
         if src == "On trial":
-            _trial_view(paper, backtest)
+            names = {v["name"]: k for k, v in reversed(list(D.VARIANTS.items()))}
+            which = st.radio("Which trial", list(names), key="desk_trial_key", horizontal=True)
+            _trial_view(paper, backtest, names.get(which) or "cells", everything)
         elif src == "Backtest":
             _record_view(backtest, "Backtest", "walk-forward on stored prices, not live picks")
         else:

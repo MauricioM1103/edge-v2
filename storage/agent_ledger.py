@@ -31,6 +31,18 @@ from typing import List, Optional
 from storage import picks as picks_store
 
 SOURCE = "handicapper-paper"
+#: Rows written for a version on trial (calc.trial). Same file, same grading,
+#: but they are never part of the agent's own record and never take the place
+#: of one of its picks: a trial row and an agent row may share a game market.
+TRIAL_SOURCE = "handicapper-trial"
+
+
+def is_trial(p: dict) -> bool:
+    return (p.get("source") or "") == TRIAL_SOURCE
+
+
+def _slot(p: dict) -> tuple:
+    return (picks_store._market_slot(p), (p.get("trial") or "trial") if is_trial(p) else None)
 
 
 def default_path() -> str:
@@ -63,7 +75,7 @@ def merge(local: List[dict], stored: List[dict]) -> List[dict]:
     for p in list(stored or []) + list(local or []):
         if not isinstance(p, dict):
             continue
-        slot = picks_store._market_slot(p)
+        slot = _slot(p)
         cur = best.get(slot)
         if cur is None:
             best[slot] = p
@@ -197,14 +209,14 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     if not taken or not _sync(file_path):
         return 0
     existing = picks_store.list_picks(file_path)
-    slots = {picks_store._market_slot(p): p for p in existing}
+    slots = {_slot(p): p for p in existing if not is_trial(p)}
     new = 0
     touched = False
     for e in taken:
         row = row_from_edge(e, now_iso)
         if not row["event_id"] or not row["selection"]:
             continue
-        slot = picks_store._market_slot(row)
+        slot = _slot(row)
         prev = slots.get(slot)
         if prev is not None:
             prev["last_seen"] = now_iso
@@ -217,6 +229,37 @@ def log_card(edges: list, path: Optional[str] = None, now: Optional[datetime] = 
     if touched and not new:
         # keep last_seen fresh without rewriting on every scan: once a minute is plenty
         _touch(file_path, {id_: now_iso for id_ in (p.get("id") for p in slots.values()) if id_}, existing)
+    if new:
+        _sync(file_path, force=True)
+    return new
+
+
+def log_trial(edges: list, path: Optional[str] = None, now: Optional[datetime] = None) -> int:
+    """Record the trial version's picks among `edges` (rows carrying `trial_pick`). One unit each, one row a
+    game, first sight only, before the game starts. Returns how many were new. The agent's rows are not read
+    or changed."""
+    file_path = path or default_path()
+    now = now or datetime.now(timezone.utc)
+    now_iso = now.isoformat(timespec="seconds")
+    taken = [e for e in (edges or []) if e.get("trial_pick")]
+    if not taken or not _sync(file_path):
+        return 0
+    games = {(p.get("trial"), str(p.get("event_id"))) for p in picks_store.list_picks(file_path) if is_trial(p)}
+    new = 0
+    for e in taken:
+        t = e["trial_pick"]
+        row = row_from_edge(e, now_iso)
+        if not row["event_id"] or not row["selection"] or _started(e, now):
+            continue
+        game = (t.get("key"), str(row["event_id"]))
+        if game in games:
+            continue
+        row.update(source=TRIAL_SOURCE, trial=t.get("key"), trial_rule=t.get("rule"), risk_units=1.0, confidence=None,
+                   form=t.get("form"), reads=dict(t.get("reads") or {}), steps=[], capper_note=None, money=None,
+                   methodology="Trial version (paper)")
+        picks_store.add_pick(row, path=file_path)
+        games.add(game)
+        new += 1
     if new:
         _sync(file_path, force=True)
     return new

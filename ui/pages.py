@@ -2639,9 +2639,19 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             # The agent also reads rows priced a little worse than the sharp
             # line (handicapper.MAX_PRICE_GAP_PP), so it looks past _pos.
             _passed = []
+            _trial_cands = []
+            from calc import trial as _trial
             for e in edges:
+                e.pop("trial_pick", None)
                 _b = pick_filters.from_edge(e)
-                if _b is None or not (float(e.get("edge") or 0) > 0 or pick_filters.keeps(_filter_spec, _b)):
+                if _b is None:
+                    continue
+                # The trial version (calc.trial) weighs a few prices the agent
+                # does not. They are assessed for the trial only: nothing
+                # below is attached to the row for the agent or the Desk.
+                _agent_look = float(e.get("edge") or 0) > 0 or pick_filters.keeps(_filter_spec, _b)
+                _trial_look = _trial.looks(_b)
+                if not (_agent_look or _trial_look):
                     continue
                 _sp = (e.get("_sport") or "").lower()
                 _sig = _fm = _reads = None
@@ -2665,9 +2675,16 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
                                                _b["market"], _b["side"], e.get("point"))
                     except Exception:
                         _fm = None
-                    if (_fm or {}).get("verdict") == "supports" and pick_filters.keeps(_filter_spec, _b):
+                    if ((_fm or {}).get("verdict") == "supports" and pick_filters.keeps(_filter_spec, _b)) or (
+                            _trial_look and _trial.wants_reads(_b, (_fm or {}).get("verdict"))):
                         _reads = _extra_reads(e, _b, _sp, _form_games.get(_sp) or [])
                 _a = _hc.assess(_b, splits=_sig, form=_fm, reads=_reads)
+                if _trial_look:
+                    _tr = _trial.takes(_b, _a["form"], _a["checks_for"], _a["checks_against"])
+                    if _tr:
+                        _trial_cands.append(dict(_b, _rule=_tr["name"], _form=_a["form"], _reads=dict(_a["reads"])))
+                if not _agent_look:
+                    continue
                 e["capper_note"] = _a["note"]
                 e["capper_short"] = _a["short"]
                 # Structured verdict for the Desk and the paper ledger.
@@ -2677,6 +2694,9 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
                                    market=_b["market"], side=_b["side"])
                 if _a["passes"]:
                     _passed.append(dict(_b, _units=_a["units"]))
+            for _t in _trial.one_per_game(_trial_cands):
+                _t["_edge"]["trial_pick"] = {"key": _trial.KEY, "rule": _t["_rule"], "form": _t["_form"], "reads": _t["_reads"],
+                                             "dec": _t["dec"], "fair": _t["fair"], "edge_pp": _t["edge_pp"]}
             # form and money first, then one per game and eight a day
             _units = {id(b["_edge"]): b["_units"] for b in _hc.cap(_passed)}
             for e in edges:
