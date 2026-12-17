@@ -1788,7 +1788,7 @@ def render_dashboard(settings: dict, collect: bool = False):
             'box-shadow:var(--card-shadow);">'
             '<div style="display:flex; align-items:center; gap:10px; margin-bottom:12px;">'
             '<span class="chip accent" style="padding:3px 10px;">GET STARTED</span>'
-            '<span style="font-family:Open Sauce One,Inter,sans-serif; font-style:normal; font-size:17px;">'
+            '<span style="font-family:Sofia Sans,sans-serif; font-style:normal; font-size:17px;">'
             'Three steps and the agent is working for you.</span>'
             '</div>'
             '<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">'
@@ -3005,51 +3005,44 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             if is_live_pick else ""
         )
         row_state = "settled" if is_settled else ("actionable" if ((edge_val > 0 or e.get("agent_pick")) and not e.get("filtered_out")) else "watch")
-        return (
-            f'<tr class="pick-row {row_state} tier-{tier}">'
-            f'<td class="rank-cell">{rank or ""}</td>'
-            f'<td class="tier-cell"><span class="tier-badge {tier}">{tier.upper()}</span></td>'
-            f'<td class="matchup-cell">'
-            f'  <div class="chip-row">{_matchup_chips(e)}{live_chip}</div>'
-            f'  <span class="time">{_esc_row(_start_time_ct(e))}'
-            f'{(" " + _grade_cell(e)) if e.get("grade") in ("winning", "losing", "tied", "win", "loss", "push") else ""}</span>'
-            f'</td>'
-            f'<td><div class="side-cell"><span class="mkt">{_esc_row(market_label)}</span>'
-            f'<span class="pick">{side_label}</span>'
-            + (f'<span class="capper-note" title="{_esc_row(e.get("capper_note") or "")}">{_esc_row(e["capper_short"])}</span>'
+        grade = e.get("grade")
+        graded = (" " + _grade_cell(e)) if grade in ("winning", "losing", "tied", "win", "loss", "push") else ""
+        lg = f'{_esc_row(market_label)}, {_esc_row(_start_time_ct(e))}{graded}'
+        why = (f'<span class="why" title="{_esc_row(e.get("capper_note") or "")}">{_esc_row(e["capper_short"])}</span>'
                if e.get("capper_short") else "")
-            + '</div></td>'
-            f'<td class="book-cell">{book_cell_html}</td>'
-            f'<td class="pb-cell {"pos" if edge_val > 0 else "neg"}">'
-            f'<span class="px">{price_disp}</span>'
-            f'<div class="pb-bar"><i style="width:{min(book_imp_pct, 100):.1f}%"></i>'
-            f'<u style="width:{max(0.0, min(edge_pct, 100 - book_imp_pct)):.1f}%"></u></div>'
-            f'<div class="pb-nums"><span>book {book_imp_pct:.1f}%</span>'
-            f'<span class="{fair_cls}">fair {fair_pct:.1f}%</span></div></td>'
-            f'<td class="num-cell {edge_cls}">{edge_pct:+.1f}%</td>'
-            f'<td><div class="stake-cell"><span class="{stake_classes}">{stake_value}</span>'
-            f'<span class="d">{stake_detail}</span></div></td>'
-            f'<td>{_methodology_tag(edge_val, is_settled, e)}</td>'
-            '</tr>'
+        gm = f'<div class="bd-gm">{_matchup_chips(e)}{live_chip}{why}</div>'
+        bar = (f'<div class="bd-bar" role="img" aria-label="Book implies {book_imp_pct:.1f}%, fair is {fair_pct:.1f}%">'
+               f'<i style="width:{min(book_imp_pct, 100):.1f}%"></i>'
+               f'<u style="width:{max(0.0, min(edge_pct, 100 - book_imp_pct)):.1f}%"></u></div>'
+               f'<div class="bd-nums"><span>book {book_imp_pct:.1f}%</span><span>fair {fair_pct:.1f}%</span></div>')
+        # Edges the daily cap left unfunded (highlight) stay board lines: a
+        # ticket always means the pick was taken.
+        if row_state == "actionable" and not highlight:
+            # A pick worth taking leaves the board as a paper ticket.
+            stake_txt = (f'{stake_u:.1f}u, ${stake_d:,.2f}' if stake_u > 0 else "no stake set")
+            return (
+                f'<article class="ticket bd-ticket tier-{tier}">'
+                f'<div class="tk-main"><div class="tk-lg">{lg}</div>'
+                f'<div class="tk-pick" role="heading" aria-level="4">{side_label}</div>'
+                f'{gm}{bar}</div>'
+                f'<div class="tk-stub"><div class="tk-px">{price_disp}</div>'
+                f'<div class="tk-bk">{book_cell_html} <b class="{edge_cls}">{edge_pct:+.1f}%</b></div>'
+                f'<div class="tk-st">{stake_txt}</div></div>'
+                f'</article>'
+            )
+        lamp = {"win": " won", "loss": " lost"}.get(grade, "")
+        if highlight and row_state == "actionable":
+            row_state = "watch capped"
+        return (
+            f'<div class="bd-line {row_state}{lamp}">'
+            f'<i class="bd-lamp"></i>'
+            f'<div class="bd-txt"><div class="bd-lg">{lg}</div>'
+            f'<div class="bd-pick">{side_label}</div>{gm}</div>'
+            f'<div class="bd-fair">{bar}</div>'
+            f'<div class="bd-odds"><div class="bd-px">{price_disp}</div>'
+            f'<div class="bd-sub">{book_cell_html} <span class="{edge_cls}">{edge_pct:+.1f}%</span></div></div>'
+            f'</div>'
         )
-
-    # Spec §13: header reads "Best Book" regardless of mode. The agent already
-    # picks the best price across Kalshi + offshore shop books, and the cell
-    # labels the source inline — the header stays stable.
-    _book_col_label = "Best Book"
-    header = (
-        '<thead><tr>'
-        '<th>#</th>'
-        '<th>Tier</th>'
-        '<th>Matchup · Start</th>'
-        '<th>Side · Market</th>'
-        f'<th>{_book_col_label}</th>'
-        '<th title="Best price. The bar is the chance the book implies; the bright tip is the extra chance the sharp line gives it.">Price · Fair vs book</th>'
-        '<th class="num">Edge</th>'
-        '<th class="num">Stake</th>'
-        '<th>Methodology</th>'
-        '</tr></thead>'
-    )
 
     # Reorder: fresh picks (pre-game, live) on top sorted by edge desc; final
     # picks sink to the bottom but stay visible as a record of what the agent
@@ -3138,27 +3131,16 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         settled_items = sorted([e for e in items if _is_settled(e)], key=_edge_key)
         parts = []
         if pos_items:
-            parts.append(
-                f'<tr class="row-divider divider-good"><td colspan="9">'
-                f'◆ Actionable picks · {len(pos_items)}'
-                f'</td></tr>'
-            )
+            parts.append(f'<div class="bd-sep"><b>Worth a ticket</b><span>{len(pos_items)}</span></div><div class="bd-tickets">')
             for i, e in enumerate(pos_items, start=1):
                 parts.append(_row(e, rank=i))
+            parts.append('</div>')
         if watch_items:
-            parts.append(
-                f'<tr class="row-divider divider-neutral"><td colspan="9">'
-                f'◇ Full slate · {len(watch_items)}'
-                f'</td></tr>'
-            )
+            parts.append(f'<div class="bd-sep"><b>Watching, best edge first</b><span>{len(watch_items)}</span></div>')
             for i, e in enumerate(watch_items, start=len(pos_items) + 1):
                 parts.append(_row(e, rank=i))
         if settled_items:
-            parts.append(
-                '<tr class="row-divider divider-neutral"><td colspan="9">'
-                f'— Finished picks · {len(settled_items)} on the board as record —'
-                '</td></tr>'
-            )
+            parts.append(f'<div class="bd-sep"><b>Finished, kept as the record</b><span>{len(settled_items)}</span></div>')
             for i, e in enumerate(settled_items, start=len(pos_items) + len(watch_items) + 1):
                 parts.append(_row(e, rank=i))
         return "".join(parts)
@@ -3207,14 +3189,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     if _filter_spec and _filtered_n:
         html(f'<div class="hint">{_filtered_n} positive-edge row{"s" if _filtered_n != 1 else ""} did not pass this filter '
              f'and {"are" if _filtered_n != 1 else "is"} shown as watch rows with no stake.</div>')
-    html(
-        '<div class="board-wrap">'
-        '<table class="board-table">'
-        + header
-        + f'<tbody>{_render_rows(top, watch_total=_watch_total)}</tbody>'
-        + '</table>'
-        '</div>'
-    )
+    html(f'<div class="bd">{_render_rows(top, watch_total=_watch_total)}</div>')
     # Spec §7: the one-click "Log pick" expander is gone. The agent auto-logs
     # every actionable pick on every scan via picks_store.auto_log_agent_edges
     # above, and the caption below shows how many new rows this scan added.
@@ -3278,12 +3253,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             for sport_key in sorted(by_sport.keys(), key=lambda k: -max(ev["edge"] for ev in by_sport[k])):
                 sport_edges = by_sport[sport_key]
                 st.markdown(f"**{sport_key}** · {len(sport_edges)} edges")
-                html(
-                    '<table class="ledger" style="margin-top:4px;">'
-                    + header
-                    + f'<tbody>{"".join(_row(e, highlight=True) for e in sport_edges[:50])}</tbody>'
-                    + '</table>'
-                )
+                html(f'<div class="bd">{"".join(_row(e, highlight=True) for e in sport_edges[:50])}</div>')
     with st.expander("How these picks are chosen and sized", expanded=False):
       html(
         '<div class="hint" style="margin-top:2px;">'
@@ -3302,7 +3272,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
         nav_links = " ".join(
             f'<a href="#{e["_anchor"]}" style="padding:3px 10px; background:var(--card-elev); '
             f'border:1px solid var(--rule); border-radius:999px; text-decoration:none; '
-            f'color:var(--ink); font-family:Geist Mono,monospace; font-size:11px;">'
+            f'color:var(--ink); font-family:Sofia Sans,sans-serif; font-size:11px;">'
             f'#{i+1}</a>'
             for i, e in enumerate(top)
         )
@@ -3310,7 +3280,7 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             '<div style="margin-top:14px; padding:10px 14px; background:var(--card); '
             'border:1px solid var(--rule); border-radius:10px; display:flex; align-items:center; '
             'gap:10px; flex-wrap:wrap;">'
-            '<span style="font-family:Geist Mono,monospace; font-size:10px; letter-spacing:0.14em; '
+            '<span style="font-family:Sofia Sans,sans-serif; font-size:10px; letter-spacing:0.14em; '
             'text-transform:uppercase; color:var(--muted);">Jump to analysis →</span>'
             f'{nav_links}'
             '</div>'
@@ -3573,7 +3543,7 @@ def _render_single_pick_analysis(e, idx, total, unit_dollars, _units_fn, kelly_m
         '<div style="margin-top:14px; display:grid; grid-template-columns:1fr; gap:10px;">'
         '<div style="padding:14px 16px; background:var(--card-elev); border-radius:8px; '
         'font-size:13px; color:var(--ink-dim); line-height:1.65;">'
-        f'<div style="margin-bottom:8px; font-family:Geist Mono,monospace; font-size:10px; '
+        f'<div style="margin-bottom:8px; font-family:Sofia Sans,sans-serif; font-size:10px; '
         f'letter-spacing:0.14em; text-transform:uppercase; color:var(--muted);">'
         f'Agent rationale · {tier_name} edge</div>'
         # Market paragraph
@@ -3647,7 +3617,7 @@ def _render_single_pick_analysis(e, idx, total, unit_dollars, _units_fn, kelly_m
         f'<span class="chip" style="padding:3px 10px;">{market_label}</span>'
         f'{status_chip}'
         f'</div>'
-        f'<div style="font-family:Open Sauce One,Inter,sans-serif; font-style:normal; font-size:22px; margin-top:4px;">{matchup}</div>'
+        f'<div style="font-family:Sofia Sans,sans-serif; font-style:normal; font-size:22px; margin-top:4px;">{matchup}</div>'
         f'<div style="font-size:15px; color:var(--ink); margin-top:4px;"><strong>{side_label}</strong></div>'
         f'</div>'
         f'<div style="text-align:right;">'

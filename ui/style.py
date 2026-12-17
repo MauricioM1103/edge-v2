@@ -8,16 +8,9 @@ up like a trading screen.
 
 CUSTOM_CSS = r"""
 <style>
-/* Font import MUST be the first rule in the stylesheet - CSS silently ignores
-   @import that follows any other rule. Inter is the fallback UI face, Geist
-   Mono 400-700 carries numbers (team chips need 700), plus Material Symbols.
-   The main face, Open Sauce One (Polymarket's UI font, OFL licensed), is
-   declared with @font-face just below and served by Fontsource. */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap');
-@font-face{font-family:'Open Sauce One';font-style:normal;font-display:swap;font-weight:400;src:url(https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.2.5/files/open-sauce-one-latin-400-normal.woff2) format('woff2');}
-@font-face{font-family:'Open Sauce One';font-style:normal;font-display:swap;font-weight:500;src:url(https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.2.5/files/open-sauce-one-latin-500-normal.woff2) format('woff2');}
-@font-face{font-family:'Open Sauce One';font-style:normal;font-display:swap;font-weight:600;src:url(https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.2.5/files/open-sauce-one-latin-600-normal.woff2) format('woff2');}
-@font-face{font-family:'Open Sauce One';font-style:normal;font-display:swap;font-weight:700;src:url(https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-one@5.2.5/files/open-sauce-one-latin-700-normal.woff2) format('woff2');}
+/* Font import MUST be the first rule in the stylesheet: CSS ignores an
+   @import that follows any other rule. The faces are chosen in ui/tote.py. */
+@import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=Sofia+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap');
 :root {
   /* Light palette (Kalshi / Polymarket light mode): white canvas, soft gray
      surfaces, hairline rules. Green and red are darkened from the dark-theme
@@ -56,7 +49,7 @@ CUSTOM_CSS = r"""
 section.main > div.block-container { padding-top: 22px; padding-bottom: 60px; padding-left: 28px; padding-right: 28px; max-width: 1360px; }
 body, .stApp, [data-testid="stAppViewContainer"],
 .stMarkdown, .stText, .stCaption, p, div, label, li {
-  font-family: "Open Sauce One", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Sofia Sans", "Sofia Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ink);
 }
 /* Hand Streamlit's icon spans back to the Material Symbols font.
@@ -83,7 +76,7 @@ button[data-testid*="baseButton"] svg + span {
    (lowercase_with_underscores) and is one word gets the icon font too. */
 span:is(:not([class]), [class=""]) { font-family: inherit; }
 h1, h2, h3, h4 {
-  font-family: "Open Sauce One", "Inter", sans-serif !important;
+  font-family: "Sofia Sans", "Sofia Sans", sans-serif !important;
   letter-spacing: -0.02em; color: var(--ink);
   font-weight: 600;
 }
@@ -93,7 +86,7 @@ h3 { font-size: 17px; }
 
 /* mono numbers everywhere that matters */
 .vsin, code, .mono {
-  font-family: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace !important;
+  font-family: "Sofia Sans", ui-monospace, "SF Mono", Menlo, monospace !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -113,7 +106,7 @@ h3 { font-size: 17px; }
   color: var(--muted); font-weight: 500;
   border-radius: 8px;
   border: 1px solid transparent;
-  font-family: "Open Sauce One", "Inter", -apple-system, sans-serif;
+  font-family: "Sofia Sans", "Sofia Sans", -apple-system, sans-serif;
   font-size: 13.5px; letter-spacing: 0.005em;
   transition: color 160ms ease, background 160ms ease;
 }
@@ -140,12 +133,12 @@ h3 { font-size: 17px; }
   box-shadow: 0 0 12px color-mix(in oklab, var(--accent) 50%, transparent);
 }
 .brand .name {
-  font-family: "Open Sauce One", "Inter", sans-serif !important;
+  font-family: "Sofia Sans", "Sofia Sans", sans-serif !important;
   font-style:normal; font-size: 30px; font-weight: 400;
   color: var(--ink); letter-spacing: -0.015em;
 }
 .brand .ver {
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-size: 10px; letter-spacing: 0.14em;
   color: var(--muted); padding: 3px 10px;
   border: 1px solid var(--rule); border-radius: 999px;
@@ -154,7 +147,7 @@ h3 { font-size: 17px; }
 }
 .brand-right {
   display: flex; align-items: center; gap: 14px;
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-size: 11px; letter-spacing: 0.12em;
   color: var(--muted); text-transform: uppercase;
 }
@@ -183,20 +176,20 @@ h3 { font-size: 17px; }
 }
 .metric-card:hover { border-color: var(--rule-strong); }
 .metric-card .label {
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-size: 10px; letter-spacing: 0.14em;
   text-transform: uppercase; color: var(--muted);
   margin-bottom: 6px;
 }
 .metric-card .value {
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-size: 24px; font-weight: 500; color: var(--ink);
   font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
 }
 .metric-card .value.good { color: var(--good); }
 .metric-card .value.bad { color: var(--bad); }
 .metric-card .value.accent { color: var(--accent); }
-.metric-card .foot { color: var(--muted); font-size: 11px; margin-top: 4px; font-family: "Geist Mono", monospace; }
+.metric-card .foot { color: var(--muted); font-size: 11px; margin-top: 4px; font-family: "Sofia Sans", monospace; }
 
 /* ===== game card ===== */
 .game-card {
@@ -210,9 +203,9 @@ h3 { font-size: 17px; }
   display: flex; justify-content: space-between; align-items: center;
   gap: 8px; flex-wrap: wrap;
 }
-.gc-time { font-family: "Geist Mono", monospace; font-size: 12.5px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.gc-time { font-family: "Sofia Sans", monospace; font-size: 12.5px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 .chip {
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-size: 10px; letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted); padding: 3px 8px;
@@ -233,10 +226,10 @@ h3 { font-size: 17px; }
   display: flex; flex-direction: column; gap: 2px;
 }
 .gc-team .name { font-size: 17px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
-.gc-team .record { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gc-team .record { font-family: "Sofia Sans", monospace; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .gc-team.away { text-align: left; }
 .gc-team.home { text-align: right; align-items: flex-end; }
-.gc-at { color: var(--muted); font-family: "Open Sauce One", "Inter", sans-serif; font-style:normal; font-size: 13px; padding: 0 6px; }
+.gc-at { color: var(--muted); font-family: "Sofia Sans", "Sofia Sans", sans-serif; font-style:normal; font-size: 13px; padding: 0 6px; }
 
 .gc-lines {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
@@ -247,8 +240,8 @@ h3 { font-size: 17px; }
   border-radius: 8px; padding: 8px 10px;
   display: flex; flex-direction: column; gap: 2px;
 }
-.gc-line .label { font-family: "Geist Mono", monospace; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-.gc-line .row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-family: "Geist Mono", monospace; font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.gc-line .label { font-family: "Sofia Sans", monospace; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.gc-line .row { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-family: "Sofia Sans", monospace; font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .gc-line .row .side { color: var(--muted); font-size: 10.5px; }
 .gc-line .row .price { font-weight: 500; }
 .gc-line .row .imp { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
@@ -271,7 +264,7 @@ h3 { font-size: 17px; }
 /* badges & tags */
 .tag {
   display: inline-block; padding: 2px 8px; border-radius: 4px;
-  font-size: 10px; font-family: "Geist Mono", monospace;
+  font-size: 10px; font-family: "Sofia Sans", monospace;
   letter-spacing: 0.08em; text-transform: uppercase; font-weight: 500;
 }
 .tag.model { background: color-mix(in oklab, var(--accent) 20%, transparent); color: var(--accent); }
@@ -300,7 +293,7 @@ table.ledger thead th {
   border-bottom: 1px solid var(--rule-strong);
 }
 table.ledger td.num {
-  font-family: "Geist Mono", monospace;
+  font-family: "Sofia Sans", monospace;
   font-variant-numeric: tabular-nums; text-align: right;
 }
 table.ledger tbody tr {
@@ -315,7 +308,7 @@ table.ledger tbody tr:last-child td { border-bottom: none; }
 .stButton>button, .stDownloadButton>button {
   background: var(--card-elev); color: var(--ink);
   border: 1px solid var(--rule); border-radius: 8px;
-  font-family: "Inter", sans-serif; font-weight: 500;
+  font-family: "Sofia Sans", sans-serif; font-weight: 500;
   padding: 8px 14px;
   transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
 }
@@ -407,7 +400,7 @@ button[aria-label="Expand sidebar"] svg {
 [data-testid="stSidebarCollapsedControl"]::after,
 button[aria-label="Expand sidebar"]::after {
   content: "Open Settings/Tools" !important;
-  font-family: "Open Sauce One", "Inter", -apple-system, sans-serif !important;
+  font-family: "Sofia Sans", "Sofia Sans", -apple-system, sans-serif !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   letter-spacing: 0.02em !important;
@@ -456,12 +449,12 @@ button[kind="headerDeploy"] { display: none !important; }
 }
 .news-head .news-title{display:flex; align-items:center; gap:14px}
 .news-head .news-title .h1{
-  font-family:"Open Sauce One", "Inter", sans-serif; font-weight:500; font-size:34px;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-weight:500; font-size:34px;
   margin:0; padding:0; letter-spacing:-0.02em; color:var(--ink);
   line-height:1.05;
 }
 .news-head .news-title .count-pill{
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   letter-spacing:0.16em; text-transform:uppercase;
   color: var(--accent); background: color-mix(in oklab, var(--accent) 12%, transparent);
   border:1px solid color-mix(in oklab, var(--accent) 40%, transparent);
@@ -474,7 +467,7 @@ button[kind="headerDeploy"] { display: none !important; }
 }
 .news-head .news-filters{display:flex; gap:6px; flex-wrap:wrap;}
 .news-head .chip-filter{
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   letter-spacing:0.08em; text-transform:uppercase;
   color: var(--muted); background: var(--chip);
   border:1px solid var(--rule); border-radius:8px;
@@ -493,11 +486,11 @@ button[kind="headerDeploy"] { display: none !important; }
 }
 .board-hero-head .board-title{display:flex; align-items:center; gap:12px}
 .board-hero-head .board-title .h1{
-  font-family:"Open Sauce One", "Inter", sans-serif; font-weight:500; font-size:26px;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-weight:500; font-size:26px;
   margin:0; padding:0; letter-spacing:-0.015em; color:var(--ink);
 }
 .board-hero-head .board-title .board-count{
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   letter-spacing:0.16em; text-transform:uppercase;
   color: var(--ink-dim); background: var(--chip);
   border:1px solid var(--rule-strong);
@@ -505,7 +498,7 @@ button[kind="headerDeploy"] { display: none !important; }
 }
 .board-hero-head .board-title .board-count b{color: var(--accent); font-weight:600;}
 .board-hero-head .sort-select{
-  font-family:"Geist Mono", monospace; font-size:11px;
+  font-family:"Sofia Sans", monospace; font-size:11px;
   letter-spacing:0.06em; color: var(--ink-dim); background: var(--card);
   border:1px solid var(--rule); border-radius:8px;
   padding:7px 32px 7px 11px; cursor:pointer; appearance:none;
@@ -577,7 +570,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .news-tile .team-logos img{width:92px; height:92px; object-fit:contain;}
 .news-tile .team-logos.league img{width:120px; height:120px; opacity:.85;}
 .news-tile .team-logos .vs{
-  font-family:"Open Sauce One", "Inter", sans-serif; font-style:normal;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-style:normal;
   font-size:22px; color: rgba(255,255,255,.4);
 }
 .news-tile .body{
@@ -592,7 +585,7 @@ button[kind="headerDeploy"] { display: none !important; }
    table's matchup-cell; promoted so news tiles can use them too. */
 .team-chip{
   display:inline-block; padding:2px 7px; border-radius:4px;
-  font-family:"Geist Mono", monospace; font-size:10px; font-weight:700;
+  font-family:"Sofia Sans", monospace; font-size:10px; font-weight:700;
   color:#fff; background: var(--team-color, #334);
   letter-spacing:0.04em; box-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
@@ -616,11 +609,11 @@ button[kind="headerDeploy"] { display: none !important; }
   backdrop-filter: blur(10px);
 }
 .news-tile.featured .matrix .k{
-  font-family:"Geist Mono", monospace; font-size:9px;
+  font-family:"Sofia Sans", monospace; font-size:9px;
   letter-spacing:0.16em; text-transform:uppercase; color:#959DAB;
 }
 .news-tile.featured .matrix .v{
-  font-family:"Geist Mono", monospace; font-size:13.5px; color:#fff;
+  font-family:"Sofia Sans", monospace; font-size:13.5px; color:#fff;
   font-variant-numeric: tabular-nums; margin-top:2px; letter-spacing:-0.01em;
 }
 .news-tile.featured .matrix .v.good{color:#6FE0BB}
@@ -630,7 +623,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .news-tile .sev{
   display:inline-flex; align-items:center; gap:7px;
   padding:4px 10px; border-radius:999px;
-  font-family:"Geist Mono", monospace; font-size:9.5px;
+  font-family:"Sofia Sans", monospace; font-size:9.5px;
   letter-spacing:0.18em; text-transform:uppercase; font-weight:600;
   white-space:nowrap; backdrop-filter: blur(8px);
 }
@@ -640,7 +633,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .news-tile .sev.line{background: rgba(40,204,149,.2); color:#6FE0BB; border:1px solid rgba(40,204,149,.5);}
 .news-tile .sev.news{background: rgba(255,255,255,.12); color: var(--ink-dim); border:1px solid rgba(255,255,255,.2);}
 .news-tile .ts{
-  font-family:"Geist Mono", monospace; font-size:10px;
+  font-family:"Sofia Sans", monospace; font-size:10px;
   color:#CDD2DA; letter-spacing:0.08em;
   background: rgba(11,13,18,.55); padding:2px 8px; border-radius:4px;
   backdrop-filter: blur(8px);
@@ -653,7 +646,7 @@ button[kind="headerDeploy"] { display: none !important; }
    renderer wraps real <h3> tags in stHeadingWithActionElements and adds anchor
    icons + extra padding. The headline shows as a styled div instead. */
 .news-tile .h3{
-  font-family:"Open Sauce One", "Inter", sans-serif; font-weight:500;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-weight:500;
   letter-spacing:-0.01em; color:#fff;
   margin:0; padding:0; line-height:1.18;
   text-shadow: 0 2px 12px rgba(0,0,0,.6);
@@ -681,7 +674,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .news-tile .foot{
   margin-top:auto; display:flex; gap:12px; flex-wrap:wrap; align-items:center;
   padding-top:8px; border-top:1px solid rgba(255,255,255,.08);
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   color:#AEB5C1; letter-spacing:0.06em;
 }
 .news-tile .foot .sep{color:var(--muted-dim)}
@@ -724,7 +717,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .news-tile.ticker .portrait, .news-tile.ticker .scrim-left, .news-tile.ticker .scrim-bottom{display:none}
 .ticker-label{
   display:inline-flex; align-items:center; gap:8px;
-  font-family:"Geist Mono", monospace; font-size:11.5px;
+  font-family:"Sofia Sans", monospace; font-size:11.5px;
   letter-spacing:0.26em; text-transform:uppercase;
   color: var(--accent-ink); background: var(--accent);
   padding:7px 14px 7px 12px; border-radius:6px;
@@ -740,7 +733,7 @@ button[kind="headerDeploy"] { display: none !important; }
 .ticker-run{
   display:inline-flex; gap:0; animation: tick 42s linear infinite;
   padding-left:100%;
-  font-family:"Geist Mono", monospace; font-size:14.5px; color: var(--ink);
+  font-family:"Sofia Sans", monospace; font-size:14.5px; color: var(--ink);
   letter-spacing:0.02em; font-weight:500;
 }
 .ticker-run .item{display:inline-flex; align-items:center; gap:10px; padding:0 22px; position:relative;}
@@ -762,7 +755,7 @@ button[kind="headerDeploy"] { display: none !important; }
 
 /* bottom snapshot strip (spec §14: sits under a "Snapshot" kicker). */
 .section-title{
-  font-family:"Geist Mono", monospace; font-size:11px;
+  font-family:"Sofia Sans", monospace; font-size:11px;
   letter-spacing:0.18em; text-transform:uppercase; color: var(--muted);
   margin: 30px 0 10px;
 }
@@ -775,8 +768,8 @@ button[kind="headerDeploy"] { display: none !important; }
   border-radius:12px; padding:12px 15px;
   display:flex; justify-content:space-between; align-items:baseline;
 }
-.snap-strip .k{font-family:"Geist Mono", monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color: var(--muted);}
-.snap-strip .v{font-family:"Geist Mono", monospace; font-size:16px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing:-0.01em;}
+.snap-strip .k{font-family:"Sofia Sans", monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color: var(--muted);}
+.snap-strip .v{font-family:"Sofia Sans", monospace; font-size:16px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing:-0.01em;}
 .snap-strip .v.accent{color: var(--accent)}
 .snap-strip .v.good{color: var(--good)}
 
@@ -784,11 +777,11 @@ button[kind="headerDeploy"] { display: none !important; }
    Sidebar nav header (added when tabs moved into the sidebar)
    ============================================================ */
 .nav-head .nav-kicker{
-  font-family:"Geist Mono", monospace; font-size:10px;
+  font-family:"Sofia Sans", monospace; font-size:10px;
   letter-spacing:0.22em; text-transform:uppercase; color:var(--accent);
 }
 .nav-head h3{
-  font-family:"Open Sauce One", "Inter", sans-serif; font-weight:500;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-weight:500;
   letter-spacing:-0.015em; font-size:19px; color:var(--ink);
 }
 /* Streamlit's radio becomes a vertical nav list — larger hit targets on mobile. */
@@ -805,7 +798,7 @@ button[kind="headerDeploy"] { display: none !important; }
 /* Section kicker for the filter-above-the-board */
 .board-filters-head{margin: 26px 0 6px}
 .section-kicker{
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   letter-spacing:0.22em; text-transform:uppercase; color: var(--muted);
 }
 
@@ -821,7 +814,7 @@ button[kind="headerDeploy"] { display: none !important; }
 /* Header pill that only shows while the script is running. */
 .board-hero-head .refresh-pill{
   display:none; align-items:center; gap:6px;
-  font-family:"Geist Mono", monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase;
+  font-family:"Sofia Sans", monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase;
   color: var(--accent); padding:4px 10px; border-radius:999px;
   border:1px solid color-mix(in oklab, var(--accent) 45%, transparent);
   background: color-mix(in oklab, var(--accent) 10%, transparent);
@@ -844,7 +837,7 @@ table.board-table{
 }
 table.board-table thead th{
   background: var(--card-elev);
-  color: var(--muted); font-family:"Geist Mono", monospace;
+  color: var(--muted); font-family:"Sofia Sans", monospace;
   font-size:10px; letter-spacing:0.14em; text-transform:uppercase; font-weight:600;
   padding:12px 14px; text-align:left;
   border-bottom:1px solid var(--rule-strong);
@@ -859,7 +852,7 @@ table.board-table tbody tr:hover{background: color-mix(in oklab, var(--accent) 5
 table.board-table tbody tr:last-child td{border-bottom:none;}
 table.board-table tbody tr.row-divider td{
   background: var(--surface); padding:8px 14px;
-  font-family:"Geist Mono", monospace; font-size:10px;
+  font-family:"Sofia Sans", monospace; font-size:10px;
   letter-spacing:0.16em; text-transform:uppercase; color: var(--muted);
   border-bottom:1px solid var(--rule-strong);
 }
@@ -877,7 +870,7 @@ table.board-table tbody tr.row-divider.divider-neutral td{
 }
 /* Auto-log confirmation caption (where the one-click expander used to live) */
 .auto-log-caption{
-  font-family:"Geist Mono", monospace; font-size:11px;
+  font-family:"Sofia Sans", monospace; font-size:11px;
   letter-spacing:0.12em; text-transform:uppercase; color: var(--accent);
   margin: 10px 0 2px; padding: 6px 12px;
   display:inline-flex; align-items:center; gap:7px;
@@ -887,14 +880,14 @@ table.board-table tbody tr.row-divider.divider-neutral td{
 }
 .auto-log-caption .check{color: var(--good);}
 table.board-table .rank-cell{
-  font-family:"Geist Mono", monospace; color: var(--muted-dim);
+  font-family:"Sofia Sans", monospace; color: var(--muted-dim);
   font-size:11px; width:36px;
 }
 table.board-table .tier-cell{width:52px;}
 .tier-badge{
   display:inline-flex; align-items:center; justify-content:center;
   width:22px; height:22px; border-radius:6px;
-  font-family:"Geist Mono", monospace; font-size:11px; font-weight:700;
+  font-family:"Sofia Sans", monospace; font-size:11px; font-weight:700;
   line-height:1;
 }
 .tier-badge.a{background: rgba(40,204,149,.2); color: var(--accent); border:1px solid rgba(40,204,149,.5);}
@@ -905,34 +898,34 @@ table.board-table .tier-cell{width:52px;}
 .matchup-cell .chip-row{display:flex; align-items:center; gap:7px; flex-wrap:wrap;}
 .matchup-cell .chip-row .team-chip{
   display:inline-block; padding:2px 7px; border-radius:4px;
-  font-family:"Geist Mono", monospace; font-size:10px; font-weight:700;
+  font-family:"Sofia Sans", monospace; font-size:10px; font-weight:700;
   color:#fff; letter-spacing:0.04em;
   background: var(--team-color, var(--rule-strong));
   box-shadow: 0 2px 6px rgba(0,0,0,.3);
 }
 .matchup-cell .chip-row .team-chip.light{color:#002D62;}
-.matchup-cell .chip-row .at{color: var(--muted); font-family:"Open Sauce One", "Inter", sans-serif; font-style:normal; font-size:11px;}
+.matchup-cell .chip-row .at{color: var(--muted); font-family:"Sofia Sans", "Sofia Sans", sans-serif; font-style:normal; font-size:11px;}
 .matchup-cell .time{
-  font-family:"Geist Mono", monospace; font-size:10.5px;
+  font-family:"Sofia Sans", monospace; font-size:10.5px;
   color: var(--muted); letter-spacing:0.05em; display:block; margin-top:3px;
 }
 .side-cell{display:flex; flex-direction:column; gap:2px;}
-.side-cell .mkt{font-family:"Geist Mono", monospace; font-size:9.5px; letter-spacing:0.14em; text-transform:uppercase; color: var(--muted);}
+.side-cell .mkt{font-family:"Sofia Sans", monospace; font-size:9.5px; letter-spacing:0.14em; text-transform:uppercase; color: var(--muted);}
 .side-cell .pick{font-weight:600; color: var(--ink); font-size:13px;}
-.book-cell{font-family:"Geist Mono", monospace; font-size:11.5px; color: var(--ink-dim); white-space:nowrap;}
+.book-cell{font-family:"Sofia Sans", monospace; font-size:11.5px; color: var(--ink-dim); white-space:nowrap;}
 .book-cell .n{color: var(--accent); font-weight:600;}
-td.num-cell{font-family:"Geist Mono", monospace; font-size:13px; font-variant-numeric: tabular-nums; text-align:right; letter-spacing:-0.01em;}
+td.num-cell{font-family:"Sofia Sans", monospace; font-size:13px; font-variant-numeric: tabular-nums; text-align:right; letter-spacing:-0.01em;}
 td.num-cell.good{color: var(--good); font-weight:600;}
 td.num-cell.bad{color: var(--bad);}
 td.num-cell.accent{color: var(--accent); font-weight:600;}
 td.num-cell.muted{color: var(--muted);}
 .stake-cell{display:flex; flex-direction:column; align-items:flex-end; gap:1px;}
-.stake-cell .u{font-family:"Geist Mono", monospace; font-size:13.5px; color: var(--accent); font-weight:600; font-variant-numeric: tabular-nums;}
-.stake-cell .d{font-family:"Geist Mono", monospace; font-size:10.5px; color: var(--muted); font-variant-numeric: tabular-nums;}
+.stake-cell .u{font-family:"Sofia Sans", monospace; font-size:13.5px; color: var(--accent); font-weight:600; font-variant-numeric: tabular-nums;}
+.stake-cell .d{font-family:"Sofia Sans", monospace; font-size:10.5px; color: var(--muted); font-variant-numeric: tabular-nums;}
 .stake-cell .u.watch{color: var(--muted);}
 .method-tag{
   display:inline-block; padding:2px 8px; border-radius:4px;
-  font-family:"Geist Mono", monospace; font-size:9.5px;
+  font-family:"Sofia Sans", monospace; font-size:9.5px;
   letter-spacing:0.1em; text-transform:uppercase; font-weight:600;
 }
 .method-tag.model{background: rgba(40,204,149,.15); color: var(--accent);}
@@ -1053,7 +1046,7 @@ td.num-cell.muted{color: var(--muted);}
   .board-wrap::before{
     content: "← swipe for price, edge & stake →";
     display: block;
-    font-family: "Geist Mono", monospace;
+    font-family: "Sofia Sans", monospace;
     font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase;
     color: var(--muted);
     padding: 6px 12px 0; text-align: center;
@@ -1178,6 +1171,8 @@ def inject(theme: str = "dark"):
     # separate calls: concatenating them into one markdown block makes the
     # markdown parser swallow the base stylesheet.)
     from ui.layout_c import LAYOUT_C_CSS
+    from ui.tote import FONT_LINK, TOTE_CSS
+    from ui.desk_style import DESK_CSS
     anchor = chr(10) + '<div class="edge-css-anchor"></div>'
     st.markdown(FONT_LINK + anchor, unsafe_allow_html=True)
     st.markdown(CUSTOM_CSS + anchor, unsafe_allow_html=True)
@@ -1187,3 +1182,8 @@ def inject(theme: str = "dark"):
     # Design-system layer: tokens and the shared components, last so it wins.
     from ui.system import SYSTEM_CSS
     st.markdown(SYSTEM_CSS + anchor, unsafe_allow_html=True)
+    # The Desk's styles are loaded on every page: while another page is still
+    # drawing, the Desk's last content stays on screen and must not lose them.
+    st.markdown(f'<style>{DESK_CSS}</style>' + anchor, unsafe_allow_html=True)
+    # The look (tokens, faces, board lines, tickets) goes last and wins.
+    st.markdown(TOTE_CSS + anchor, unsafe_allow_html=True)

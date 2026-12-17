@@ -349,30 +349,39 @@ def main():
 
     # Only the selected page renders. The overlay is always cleared, even if
     # a page stops early or raises.
+    # While a newly chosen page draws, whatever is left of the old one is hidden.
+    veil = st.empty()
+    if st.session_state.get("_nav_drawn") != page:
+        veil.markdown(
+            '<style>[data-testid="stMain"] [data-stale="true"]{visibility:hidden !important;}</style>'
+            '<div class="edge-css-anchor"></div>', unsafe_allow_html=True)
+    st.session_state["_nav_drawn"] = page
     try:
-        if page == "Desk":
-            from ui.desk import render_desk
-            render_desk(settings)
-        elif page == "Board":
-            render_dashboard(settings)
-        elif page == "Results":
-            render_results(settings)
-        elif page == "Analysis":
-            render_analysis(settings)
-        elif page == "Tools":
-            render_pro_tools(settings)
-        elif page == "Ledger":
-            render_picks(settings)
-        elif page == "Performance":
-            render_performance(settings)
-        elif page == "Calibration":
-            render_calibration(settings)
-        elif page == "Backtest":
-            render_backtest(settings)
-        elif page == "Settings":
-            render_settings(settings)
+        with st.container():
+            if page == "Desk":
+                from ui.desk import render_desk
+                render_desk(settings)
+            elif page == "Board":
+                render_dashboard(settings)
+            elif page == "Results":
+                render_results(settings)
+            elif page == "Analysis":
+                render_analysis(settings)
+            elif page == "Tools":
+                render_pro_tools(settings)
+            elif page == "Ledger":
+                render_picks(settings)
+            elif page == "Performance":
+                render_performance(settings)
+            elif page == "Calibration":
+                render_calibration(settings)
+            elif page == "Backtest":
+                render_backtest(settings)
+            elif page == "Settings":
+                render_settings(settings)
 
     finally:
+        veil.empty()
         loading.end()
 
 

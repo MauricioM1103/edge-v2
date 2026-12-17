@@ -26,7 +26,6 @@ from calc import desk as D
 from calc import reads as R
 from storage import agent_ledger
 from ui.components import html
-from ui.desk_style import DESK_CSS
 
 CT = ZoneInfo("America/Chicago")
 MARKET_NAME = {"h2h": "Moneyline", "spreads": "Spread", "totals": "Total", "btts": "Both teams score",
@@ -126,30 +125,38 @@ def checks_html(c: dict) -> str:
     return f'<ul class="checks">{"".join(rows)}</ul>'
 
 
+def _lg(e: dict) -> str:
+    """League, market and start as one plain line: NHL total, Today 6:00 PM CT."""
+    bits = [f'{(e.get("_sport") or "").upper()} {_market(e.get("market")).lower()}'.strip(), _start_label(e)]
+    return ", ".join(b for b in bits if b)
+
+
+def _stake(units: float, unit_dollars: float) -> str:
+    return f'{units:g}u' + (f', ${units * unit_dollars:,.0f}' if unit_dollars > 0 else "")
+
+
 def ticket_html(e: dict, unit_dollars: float, n: int) -> str:
+    """A pick the agent took: paper, with the price and stake on a tear-off stub."""
     c = e.get("capper") or {}
     units = float(c.get("units") or 0)
     dec = float(c.get("dec") or 0)
-    stake = f'<span class="tk-dollars">${units * unit_dollars:,.0f}</span>' if unit_dollars > 0 else ""
     edge = float(c.get("edge_pp") or 0)
     edge_cls = "good" if edge > 0 else "dim"
+    am = _american(e.get("price"))
     return (
         f'<article class="ticket">'
-        f'<header class="tk-head"><span class="tk-no">{n:02d}</span>'
-        f'<span class="tk-tag">{esc((e.get("_sport") or "").upper())} &middot; {esc(_market(e.get("market")))}</span>'
-        f'<span class="tk-time">{esc(_start_label(e))}</span></header>'
-        f'<div class="tk-body">'
-        f'<div class="tk-pick"><div class="dh3" role="heading" aria-level="3">{esc(e.get("side_label"))}</div><p>{esc(e.get("matchup"))}</p></div>'
-        f'<div class="tk-price"><b>{dec:.2f}</b><span>{esc(_american(e.get("price")))} &middot; {esc(e.get("book"))}</span></div>'
-        f'<div class="tk-stake"><b>{units:g}u</b>{stake}{pips_html(c.get("confidence"))}</div>'
-        f'</div>'
-        f'<div class="tk-line"><span>Sharp line <b>{float(c.get("fair") or 0) * 100:.0f}%</b></span>'
+        f'<div class="tk-main"><div class="tk-lg">{esc(_lg(e))}</div>'
+        f'<div class="tk-pick" role="heading" aria-level="3">{esc(e.get("side_label"))}</div>'
+        f'<div class="tk-gm">{esc(e.get("matchup"))}</div>'
+        f'<div class="tk-facts"><span>Sharp line <b>{float(c.get("fair") or 0) * 100:.0f}%</b></span>'
         f'<span>Price implies <b>{(100 / dec if dec else 0):.0f}%</b></span>'
         f'<span class="{edge_cls}">Gap <b>{_pts(edge)} pts</b></span>'
-        f'<span>Checks <b>{int(c.get("checks_for") or 0)} for, {int(c.get("checks_against") or 0)} against</b></span></div>'
-        f'{trail_html(c.get("steps"), taken=True)}'
+        f'<span>Checks <b>{int(c.get("checks_for") or 0)} for, {int(c.get("checks_against") or 0)} against</b></span></div></div>'
+        f'<div class="tk-stub"><div class="tk-px">{dec:.2f}</div>'
+        f'<div class="tk-bk">{esc(e.get("book"))}{(" " + esc(am)) if am else ""}</div>'
+        f'<div class="tk-st">{esc(_stake(units, unit_dollars))}</div>{pips_html(c.get("confidence"))}</div>'
         f'<details class="tk-why"><summary>Why the agent took it</summary>'
-        f'<p>{esc(e.get("capper_note"))}</p>{checks_html(c)}</details>'
+        f'<p>{esc(e.get("capper_note"))}</p>{trail_html(c.get("steps"), taken=True)}{checks_html(c)}</details>'
         f'</article>')
 
 
@@ -215,11 +222,10 @@ def passed_html(rows: List[dict]) -> str:
             why = next((s.get("detail") for s in c.get("steps") or [] if s.get("key") == key), None) \
                 or (c.get("reasons") or ["another pick on this game, or the day was full"])[0]
             items.append(
-                f'<li><div class="ps-pick"><b>{esc(e.get("side_label"))}</b>'
-                f'<span>{esc((e.get("_sport") or "").upper())} &middot; {esc(_market(e.get("market")))} &middot; {esc(e.get("matchup"))}</span></div>'
-                f'<span class="ps-price">{float(c.get("dec") or 0):.2f}</span>'
-                f'<span class="ps-gap">{_pts(c.get("edge_pp"))} pts</span>'
-                f'<span class="ps-why">{esc(why)}</span></li>')
+                f'<li><div class="ps-pick"><span>{esc(_lg(e))}</span><b>{esc(e.get("side_label"))}</b>'
+                f'<span>{esc(e.get("matchup"))}</span><span class="ps-why">{esc(why)}</span></div>'
+                f'<div class="ps-odds"><b>{float(c.get("dec") or 0):.2f}</b>'
+                f'<span>gap {_pts(c.get("edge_pp"))} pts</span></div></li>')
         extra = f'<li class="ps-more">and {len(es) - 40} more</li>' if len(es) > 40 else ""
         out.append(f'<section class="passed"><div class="dh4" role="heading" aria-level="4">Stopped at <b>{esc(labels[key])}</b><span>{len(es)}</span></div>'
                    f'<ul>{"".join(items)}{extra}</ul></section>')
@@ -392,7 +398,6 @@ def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus", eve
 
 def render_desk(settings: dict):
     from ui.pages import render_dashboard
-    st.markdown(f'<style>{DESK_CSS}</style>\n<div class="edge-css-anchor"></div>', unsafe_allow_html=True)
     demo = st.query_params.get("demo") == "1"
     if demo:
         from ui.desk_demo import demo_rows
@@ -429,19 +434,27 @@ def render_desk(settings: dict):
     at_risk = sum(float(e["capper"].get("units") or 0) for e in card)
     d = data.get("date")
     date_txt = (d.strftime("%A, %b ") + str(d.day)) if d else ""
+    live = D.record(paper)
+    won = float(live["net"])
     html(
-        f'<header class="desk-head"><div><p class="desk-eyebrow">Edge v3 &middot; the Desk</p>'
+        f'<header class="desk-head"><div>'
         f'<div class="dh1" role="heading" aria-level="1">{len(card)} on the card<span>{esc(date_txt)}</span></div>'
         f'<p class="desk-sub">The agent looked at {len(cands)} prices across {int(data.get("games") or 0)} games, '
         f'took {len(card)} and passed on {len(passed)}.'
         f'{(" " + str(new) + " newly recorded.") if new else ""}</p></div>'
-        f'<dl class="desk-stats"><div><dt>At risk</dt><dd>{at_risk:g}u</dd></div>'
-        f'<div><dt>One unit</dt><dd>{("$" + format(unit_dollars, ",.0f")) if unit_dollars > 0 else "not set"}</dd></div>'
-        f'<div><dt>Recorded picks</dt><dd>{len(paper)}</dd></div></dl></header>')
+        f'<dl class="desk-stats">'
+        f'<div><dt>paper record</dt><dd>{live["wins"]}-{live["losses"]}{("-" + str(live["pushes"])) if live["pushes"] else ""}</dd></div>'
+        f'<div><dt>units won</dt><dd class="{"good" if won > 0 else "bad" if won < 0 else ""}">{won:+.2f}</dd></div>'
+        f'<div><dt>units at risk today</dt><dd>{at_risk:g}</dd></div>'
+        f'<div><dt>one unit</dt><dd>{("$" + format(unit_dollars, ",.0f")) if unit_dollars > 0 else "not set"}</dd></div></dl></header>')
+    if card:
+        money = f' &middot; ${at_risk * unit_dollars:,.2f}' if unit_dollars > 0 else ""
+        html(f'<div class="slipbar" role="status"><span>On the card</span>'
+             f'<b>{len(card)} &middot; {at_risk:g}u{money}</b></div>')
 
     left, right = st.columns(2, gap="medium")
     with left:
-        html(ruler_html(D.record(paper), "Live paper record", "every pick, logged before the game"))
+        html(ruler_html(live, "Live paper record", "every pick, logged before the game"))
     with right:
         html(ruler_html(D.record(backtest), "Backtest", "walk-forward, Sep to Dec, two seasons"))
     try:

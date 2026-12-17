@@ -64,7 +64,7 @@ section.main > div.block-container, [data-testid="stMainBlockContainer"]{ max-wi
 }
 .metric-card:hover{ background:var(--card) !important; }
 .metric-card .label{ font-family:inherit !important; font-size:10px !important; letter-spacing:.09em !important; text-transform:uppercase; color:var(--muted) !important; font-weight:600 !important; margin:0 0 3px !important; }
-.metric-card .value{ font-family:"Geist Mono", monospace !important; font-variant-numeric:tabular-nums; font-size:17px !important; font-weight:600 !important; letter-spacing:-.02em; line-height:1.25 !important; }
+.metric-card .value{ font-family:"Sofia Sans", monospace !important; font-variant-numeric:tabular-nums; font-size:17px !important; font-weight:600 !important; letter-spacing:-.02em; line-height:1.25 !important; }
 .metric-card .foot{ font-size:10.5px !important; margin-top:2px !important; color:var(--muted) !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* ---------- notes ----------
@@ -109,7 +109,7 @@ section.main > div.block-container, [data-testid="stMainBlockContainer"]{ max-wi
   background:var(--card) !important; border-color:var(--rule) !important; border-radius:var(--r-sm) !important;
 }
 [data-baseweb="input"]:focus-within, [data-baseweb="select"] > div:focus-within{ border-color:var(--accent) !important; }
-[data-testid="stNumberInput"] input, [data-testid="stTextInput"] input{ font-family:"Geist Mono", monospace !important; font-variant-numeric:tabular-nums; font-size:13px !important; }
+[data-testid="stNumberInput"] input, [data-testid="stTextInput"] input{ font-family:"Sofia Sans", monospace !important; font-variant-numeric:tabular-nums; font-size:13px !important; }
 [data-testid="stWidgetLabel"] p{ font-size:11.5px !important; font-weight:600 !important; color:var(--ink-dim) !important; }
 [data-baseweb="tag"]{ border-radius:5px !important; font-size:11.5px !important; }
 
@@ -152,13 +152,13 @@ table.ledger td.num, table.ledger td.mono, .num, .mono{ font-variant-numeric:tab
   font-family:inherit !important; font-size:10px !important; letter-spacing:.09em !important; text-transform:uppercase;
   color:var(--muted) !important; font-weight:600 !important;
 }
-.calc-wrap .calc-grid .value, .calc-grid .value{ font-family:"Geist Mono", monospace !important; font-variant-numeric:tabular-nums; font-size:17px !important; font-weight:600 !important; letter-spacing:-.02em; }
+.calc-wrap .calc-grid .value, .calc-grid .value{ font-family:"Sofia Sans", monospace !important; font-variant-numeric:tabular-nums; font-size:17px !important; font-weight:600 !important; letter-spacing:-.02em; }
 
 /* One label style everywhere: small sans capitals. Wide-tracked monospace
    capitals are kept for nothing; monospace is for numbers. */
 table.board-table thead th, .side-cell .mkt, .label.mono, .rail-box-head, .board-count,
 table.board-table tbody tr.row-divider td, .auto-log-caption{
-  font-family:"Open Sauce One", "Inter", sans-serif !important; letter-spacing:.07em !important; font-weight:600 !important;
+  font-family:"Sofia Sans", "Sofia Sans", sans-serif !important; letter-spacing:.07em !important; font-weight:600 !important;
 }
 table.board-table thead th{ font-size:10px !important; }
 .side-cell .mkt{ font-size:9.5px !important; }

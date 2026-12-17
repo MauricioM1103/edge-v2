@@ -6,10 +6,10 @@ runOnSave = true
 gatherUsageStats = false
 
 [theme]
-# Light base; our custom CSS layers over this.
-base = "light"
-primaryColor = "#0A8F63"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F7F8FA"
-textColor = "#0E1116"
+# Dark navy base; ui/tote.py layers over this.
+base = "dark"
+primaryColor = "#FFB84D"
+backgroundColor = "#0D1A2B"
+secondaryBackgroundColor = "#132640"
+textColor = "#E8EDF5"
 font = "sans serif"
