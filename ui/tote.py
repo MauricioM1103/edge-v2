@@ -287,7 +287,7 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .tk-score{ font-family:var(--f-display); font-weight:800; font-size:21px; line-height:1; letter-spacing:.01em; color:#FFB84D; }
 .tk-stand{ margin-left:auto; font-style:normal; font-weight:700; font-size:12.5px; padding:3px 8px; border-radius:3px; background:#3A4658; color:#E8EDF5; }
 .is-ahead .tk-stand{ background:#5BD68F; color:#06200F; } .is-behind .tk-stand{ background:#FF7A6E; color:#2A0906; }
-.ph-final .tk-lamp, .ph-wait .tk-lamp, .ph-open .tk-lamp{ background:#7F93B0; }
+.ph-final .tk-lamp, .ph-wait .tk-lamp, .ph-open .tk-lamp, .ph-done .tk-lamp{ background:#7F93B0; }
 
 /* ---------- motion ----------
    Only where it tells you something: a press was heard, a reason opened,

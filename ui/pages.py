@@ -3193,6 +3193,12 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     # A pick logged to the ledger keeps its ticket once its game starts: started
     # games are no longer priced, so without this it just left the Board.
     try:
+        from storage import board_tickets as _board_tickets
+        _board_tickets.remember([e for e in top if _is_pos(e) and (_to_units(e.get("stake_dollars") or 0) > 0 or e.get("agent_pick"))],
+                                unit_dollars)
+    except Exception as _ex:
+        print(f"[edge] board tickets not remembered: {_ex}", flush=True)
+    try:
         from ui import desk as _desk
         _desk.draw_in_play(tuple((e.get("espn_event_id") or e.get("event_id"), e.get("market"), e.get("side_label"))
                                  for e in top if _is_pos(e)), unit_dollars, source="board")

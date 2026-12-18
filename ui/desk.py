@@ -163,7 +163,8 @@ def ticket_html(e: dict, unit_dollars: float, n: int) -> str:
         f'</article>')
 
 
-STAND = {"winning": ("ahead", "Ahead"), "losing": ("behind", "Behind"), "tied": ("level", "Level")}
+STAND = {"winning": ("ahead", "Ahead"), "losing": ("behind", "Behind"), "tied": ("level", "Level"),
+         "win": ("ahead", "Won"), "loss": ("behind", "Lost"), "push": ("level", "Push")}
 
 
 def live_ticket_html(p: dict, s: dict, unit_dollars: float) -> str:
@@ -214,7 +215,11 @@ def in_play_now(shown: tuple, source: str = "paper") -> List[dict]:
     try:
         if source == "board":
             from storage import picks as picks_store
+            from storage import board_tickets
             rows = [p for p in picks_store.list_picks() if not p.get("legs")]   # a parlay is not one game
+            have = {V.key(p.get("event_id"), p.get("market"), p.get("selection")) for p in rows}
+            # tickets too small for the ledger, which the Board only remembers
+            rows += [p for p in board_tickets.rows() if V.key(p.get("event_id"), p.get("market"), p.get("selection")) not in have]
         else:
             rows = [p for p in agent_ledger.list_picks() if not agent_ledger.is_trial(p)]
     except Exception:

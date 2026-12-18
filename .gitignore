@@ -5,6 +5,8 @@
 picks.json
 agent_picks.json
 agent_picks.backup-*.json
+board_tickets.json
+board_tickets.json.tmp
 
 # Persistent settings and local caches
 settings.json

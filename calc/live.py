@@ -89,6 +89,9 @@ def state(p: dict, ev: Optional[dict]) -> dict:
     st = ev.get("status_state")
     detail = (ev.get("status_detail") or "").strip()
     if st == "post":
+        if p.get("kept") and "final" in detail.lower():
+            # A ticket the Board only remembered: nothing else will grade it, so it shows its own result.
+            return {"phase": "done", "detail": detail, "score": score, "grade": _grade(p, home, away, hs, as_, final=True), "note": ""}
         if "final" in detail.lower() or not detail:
             return {"phase": "final", "detail": "Final, waiting to be graded", "score": score, "grade": None, "note": ""}
         # postponed, cancelled, suspended: the feed files these as over, with no result
@@ -96,14 +99,23 @@ def state(p: dict, ev: Optional[dict]) -> dict:
     if st == "pre":
         return {"phase": "wait", "detail": "Start delayed", "score": "", "grade": None, "note": ""}
     grade, note = None, ""
-    if p.get("market_family") != "prop":
+    if (p.get("market") or "").lower() == "totals" and p.get("market_family") != "prop":
         side = _side(p, home.get("name"), away.get("name"))
-        three = bool(p.get("three_way")) or (p.get("sport") or "").lower() in P._THREE_WAY_SPORTS
-        if side and (p.get("market") or "").lower() == "totals":
+        if side:
             grade, note = _total(side == "home", p.get("point"), hs, as_)
-        elif side:
-            grade = _grade_offshore_pick(p.get("market"), side, p.get("point"), hs, as_, is_live=True, three_way=three)
-    return {"phase": "live", "detail": ev.get("status_detail") or "In progress", "score": score, "grade": grade, "note": note}
+    else:
+        grade = _grade(p, home, away, hs, as_)
+    return {"phase": "live", "detail": detail or "In progress", "score": score, "grade": grade, "note": note}
+
+
+def _grade(p: dict, home: dict, away: dict, hs: Optional[int], as_: Optional[int], final: bool = False) -> Optional[str]:
+    if p.get("market_family") == "prop":
+        return None
+    side = _side(p, home.get("name"), away.get("name"))
+    if not side:
+        return None
+    three = bool(p.get("three_way")) or (p.get("sport") or "").lower() in P._THREE_WAY_SPORTS
+    return _grade_offshore_pick(p.get("market"), side, p.get("point"), hs, as_, is_final=final, is_live=not final, three_way=three)
 
 
 def _total(over: bool, point, hs: Optional[int], as_: Optional[int]) -> tuple:
