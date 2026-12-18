@@ -6,9 +6,12 @@ import json
 import os
 import secrets
 import subprocess
+import sys
 import time
 
-VAULT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Kalshi Market Making Research")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from tools.vault_paths import VAULT  # noqa: E402
+
 CFG = os.path.join(os.environ["APPDATA"], "obsidian", "obsidian.json")
 EXE = os.path.join(os.environ["LOCALAPPDATA"], "Programs", "Obsidian", "Obsidian.exe")
 

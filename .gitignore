@@ -34,3 +34,6 @@ Thumbs.db
 picks.backup-*.json
 picks.before-restore-*.json
 *.tmp
+
+# Obsidian settings backup taken before the vault was reorganised
+.vault_backup/

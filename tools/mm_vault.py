@@ -1,16 +1,17 @@
 """Write the market-making research as an Obsidian vault (plain Markdown, from the saved results).
 
     python tools/mm_run.py        # first: produces .odds_cache/kalshi_mm_results.json
-    python tools/mm_vault.py      # then: (re)writes "Kalshi Market Making Research/"
+    python tools/mm_vault.py      # then: (re)writes the market-making part of "Handicapper Desk/"
 
 Open the folder in Obsidian as a vault. Notes carry YAML frontmatter, so with
-the Dataview plugin the tables on Dashboard.md are live; the Charts plugin
-draws the `chart` blocks; Templater uses the files in Templates/. Without the
-plugins every note still reads as ordinary Markdown, because each live table
-has a plain copy under it.
+the Dataview plugin the tables on the Dashboard are live and the Charts plugin
+draws the `chart` blocks. Without the plugins every note still reads as
+ordinary Markdown, because each live table has a plain copy under it.
 
-Strategy and backtest notes are regenerated on every run. Anything under
-Research/Notes/ and Journal/ is yours and is never touched.
+Rewritten on every run: 02 Strategies/Market Making, the run note in
+03 Backtests, 07 Results/Ranking and 01 Desk/Dashboard. Nothing else in the
+vault is touched: the models, research, journal, templates and _Meta notes
+are kept by hand (folders are named in tools/vault_paths.py).
 """
 import datetime as dt
 import json
@@ -20,8 +21,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backtest import mm_data as D  # noqa: E402
+from tools import vault_paths as V  # noqa: E402
 
-VAULT = os.path.join(D.ROOT, "Kalshi Market Making Research")
+VAULT = V.VAULT
 RESULTS = os.path.join(D.ROOT, ".odds_cache", "kalshi_mm_results.json")
 
 
@@ -79,7 +81,8 @@ if __name__ == "__main__":
     for i, r in enumerate(rows, 1):
         m, s, g = r[C], r["strict"], r["generous"]
         has = bool(m.get("markets"))
-        fm = {"type": "strategy", "rank": i, "status": r.get("status", "tested"), "as_form": r["family"],
+        fm = {"type": "strategy", "family": "market-making", "rank": i, "status": r.get("status", "tested"), "as_form": r["family"],
+              "model": f"[[{V.model_for(r['family'])}]]",
               "extends_reference_repo": bool(r.get("repo")),
               "net_units": m.get("units", 0.0), "net_units_strict": s.get("units", 0.0),
               "net_units_generous": g.get("units", 0.0), "fee_units": m.get("fee_units", 0.0),
@@ -108,8 +111,8 @@ if __name__ == "__main__":
                 body += [chart("line", [f'"{d[5:]}"' for d in days], {"cumulative units": cum}, "Equity curve (queue model)"), ""]
         else:
             body += ["No games qualified on the later half.", ""]
-        body += ["## Links", "", f"- Run: [[{run_id}]]", "- [[Dashboard]]"]
-        write(f"Strategies/{slug(r['name'])}.md", "\n".join(body))
+        body += ["## Links", "", f"- Model: [[{V.model_for(r['family'])}]]", f"- Run: [[{run_id}]]", "- [[Dashboard]]"]
+        write(f"{V.STRAT_MM}/{slug(r['name'])}.md", "\n".join(body))
 
     # ---------------- the run
     rg, mo = R["regimes"], R["markout"]
@@ -124,7 +127,7 @@ if __name__ == "__main__":
                     f"{m['fee_units']:.2f}", f"{m['per_100']:+.1f}", f"{m['fill_rate'] * 100:.1f}", f"{m['drawdown']:.2f}", f"{m['avg_inv']:.1f}",
                     f"{m['turnover']:.0f}", f"{m['traded']}/{m['markets']}", f"{m['sharpe']:+.2f}"])
     plain = table(head, trs)
-    write(f"Backtests/{run_id}.md", front({"type": "backtest", "date": today, "games": R["games"], "earlier_half": R["train"],
+    write(f"{V.BACKTESTS}/{run_id}.md", front({"type": "backtest", "family": "market-making", "date": today, "games": R["games"], "earlier_half": R["train"],
                                            "later_half": R["test"], "unit_dollars": 15, "queue_depth": R.get("depth", 0),
                                            "best": slug(rows[0]["name"]), "best_net_units": rows[0][C].get("units", 0.0),
                                            "tags": ["backtest", "market-making"]}) + "\n".join([
@@ -137,39 +140,40 @@ if __name__ == "__main__":
         f"- Five minutes after the best bid is hit, the middle has moved {mo['after_bid_hit_c']:+.2f}c for the buyer; after the best ask is lifted, {mo['after_ask_lift_c']:+.2f}c for the seller.",
         "", "[[Dashboard]]"]))
 
-    # ---------------- dashboard
+    # ---------------- the desk surface
     top = [r for r in rows if r[C].get("markets")][:8]
-    dash = [front({"type": "dashboard", "updated": today, "tags": ["dashboard"]}), "# Kalshi market making: dashboard", "",
-            f"Latest run: [[{run_id}]]. Findings: [[Findings]]. Recommendation: [[Recommendation]].", "",
-            "Sportsbook betting, 15 approaches: [[Sportsbook comparison]]. Season by season: [[Sportsbook by season]].", "",
-            "## Ranking (live, needs the Dataview plugin)", "", "```dataview",
+    lead = rows[0]
+    dash = [front({"type": "dashboard", "updated": today, "tags": ["desk", "dashboard"]}), "# The Desk", "",
+            f"Focus: [[Active Focus]]. Today: [[Daily Brief]]. New here: [[How to work at this desk]].", "",
+            "## Monitor 1: market making", "",
+            f"Latest run: [[{run_id}]]. Leader: [[{slug(lead['name'])}]] at {lead[C].get('units', 0.0):+.2f} units "
+            f"(strict fills {lead['strict'].get('units', 0.0):+.2f}). Read with [[Findings]], [[Limitations]] and [[Recommendation]].", "",
+            "```dataview",
             'TABLE WITHOUT ID file.link AS "approach", net_units AS "net units", net_units_strict AS "strict", net_units_generous AS "generous", '
-            'fee_units AS "fees", fill_rate AS "fill rate", max_drawdown AS "drawdown", avg_inventory AS "avg inv", sharpe, as_form AS "form"',
-            'FROM "Strategies"', "WHERE type = \"strategy\"", "SORT net_units DESC", "```", "",
-            "## Ranking (plain copy)", "", plain, "",
-            "## Reference-repo extensions only (live)", "", "```dataview",
-            "TABLE net_units, max_drawdown, avg_inventory", 'FROM #reference-repo', "SORT net_units DESC", "```", "",
+            'fee_units AS "fees", fill_rate AS "fill rate", max_drawdown AS "drawdown", avg_inventory AS "avg inv", sharpe, model',
+            f'FROM "{V.STRAT_MM}"', 'WHERE type = "strategy"', "SORT net_units DESC", "```", "",
             chart("bar", [f'"{r["name"][:22]}"' for r in top],
                   {"queue model": [r[C]["units"] for r in top], "strict": [r["strict"]["units"] for r in top],
-                   "generous": [r["generous"]["units"] for r in top]}, "Net units by fill assumption (needs the Charts plugin)"), "",
-            "## Runs (live)", "", "```dataview", "TABLE date, games, best, best_net_units", 'FROM "Backtests"', "SORT date DESC", "```"]
-    write("Dashboard.md", "\n".join(dash))
-    write("Results/Ranking.md", front({"type": "results", "updated": today, "tags": ["results"]}) + f"# Ranking\n\nFrom [[{run_id}]].\n\n" + plain)
-
-    # ---------------- templates (Templater) and the user's own space
-    write("Templates/Strategy.md", "\n".join([
-        "---", "type: strategy", "status: idea", 'as_form: ""', "extends_reference_repo: false", "net_units: 0", "net_units_strict: 0",
-        "net_units_generous: 0", "fee_units: 0", "fill_rate: 0", "max_drawdown: 0", "avg_inventory: 0", "sharpe: 0", "games: 0",
-        'created: <% tp.date.now("YYYY-MM-DD") %>', "tags: [strategy, market-making]", "---", "", "# <% tp.file.title %>", "",
-        "## Idea", "", "## How it quotes", "", "## What would show it is wrong", "", "## Result", ""]), keep=True)
-    write("Templates/Backtest.md", "\n".join([
-        "---", "type: backtest", 'date: <% tp.date.now("YYYY-MM-DD") %>', "games: 0", "earlier_half: 0", "later_half: 0", "unit_dollars: 15",
-        'best: ""', "best_net_units: 0", "tags: [backtest, market-making]", "---", "", "# <% tp.file.title %>", "",
-        "## What changed since the last run", "", "## Ranking", "", "## What I believe now", ""]), keep=True)
-    write("Templates/Observation.md", "\n".join([
-        "---", "type: observation", 'date: <% tp.date.now("YYYY-MM-DD HH:mm") %>', "tags: [observation]", "---", "",
-        "<% tp.file.cursor() %>", ""]), keep=True)
-    write("Journal/README.md", "# Journal\n\nYour notes. Nothing here is overwritten by `tools/mm_vault.py`.\n"
-          "Use the Observation template (Templater, or a QuickAdd capture pointed at this folder).\n", keep=True)
-    write("Research/Notes/README.md", "# Your research notes\n\nNothing here is overwritten.\n", keep=True)
+                   "generous": [r["generous"]["units"] for r in top]}, "Net units by fill assumption"), "",
+            "## Monitor 2: sportsbook", "",
+            "Runs: [[Sportsbook comparison]] and [[Sportsbook by season]]. None is proven.", "",
+            "```dataview",
+            'TABLE WITHOUT ID file.link AS "approach", net_units AS "net", roi AS "ROI %", bets, max_drawdown AS "drawdown", '
+            'luck_low AS "luck low", luck_high AS "luck high", status',
+            f'FROM "{V.STRAT_SB}"', "WHERE ranked = true", "SORT net_units DESC", "```", "",
+            "## Risk clerk's list", "", "Market-making approaches whose worst run-down is larger than what they made.", "",
+            "```dataview", 'TABLE WITHOUT ID file.link AS "approach", net_units AS "net units", max_drawdown AS "drawdown", avg_inventory AS "avg inv"',
+            f'FROM "{V.STRAT_MM}"', "WHERE max_drawdown > net_units AND games > 0", "SORT max_drawdown DESC", "LIMIT 8", "```", "",
+            "## Filing cabinet", "",
+            "```dataview", "TABLE date, family, games, best, best_net_units", f'FROM "{V.BACKTESTS}"', "SORT date DESC", "```", "",
+            "```dataview", 'TABLE WITHOUT ID file.link AS "model", summary AS "what it is"', f'FROM "{V.MODELS}"', 'WHERE type = "model"', "SORT file.name ASC", "```", "",
+            "## Open questions", "",
+            "```dataview", 'TABLE WITHOUT ID file.link AS "insight", status, confidence', f'FROM "{V.RESEARCH}"',
+            'WHERE type = "insight" AND status != "settled"', "SORT file.mtime DESC", "```", "",
+            "## Tape: latest journal entries", "",
+            "```dataview", "LIST", f'FROM "{V.JOURNAL}"', 'WHERE type = "journal"', "SORT file.name DESC", "LIMIT 5", "```", "",
+            "## Ranking (plain copy, market making)", "", plain]
+    write(f"{V.DESK}/Dashboard.md", "\n".join(dash))
+    write(f"{V.RESULTS}/Ranking.md", front({"type": "results", "family": "market-making", "updated": today, "tags": ["results"]})
+          + f"# Ranking\n\nFrom [[{run_id}]]. Desk: [[Dashboard]].\n\n" + plain)
     print(f"vault written to {VAULT}: {len(rows)} strategy notes")

@@ -6,9 +6,13 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VAULT = os.path.join(ROOT, "Kalshi Market Making Research")
+sys.path.insert(0, ROOT)
+from tools import vault_paths as V  # noqa: E402
+
+VAULT = V.VAULT
 SRC = os.path.join(ROOT, ".odds_cache", "sb15_results.json")
 
 
@@ -20,7 +24,7 @@ if __name__ == "__main__":
     with open(SRC, "r", encoding="utf-8") as f:
         d = json.load(f)
     day = dt.date.today().isoformat()
-    folder = os.path.join(VAULT, "Sportsbook")
+    folder = V.path(V.STRAT_SB)
     os.makedirs(folder, exist_ok=True)
     rows = [d["results"][k] for k in d["order"]]
     lines = []
@@ -28,12 +32,12 @@ if __name__ == "__main__":
         title = clean(f"SB {r['id']} {r['name']}")[:90]
         proven = r["boot_p05"] > 0
         both = r["first_half"] > 0 and r["second_half"] > 0
-        fm = {"type": "sportsbook-approach", "rank": r.get("rank") or 0, "ranked": bool(r.get("ranked")),
+        fm = {"type": "strategy", "family": "sportsbook", "rank": r.get("rank") or 0, "ranked": bool(r.get("ranked")),
               "net_units": round(r["net"], 2), "flat_units": round(r["flat_net"], 2), "roi": round(r["roi"], 2),
               "win_rate": round(r["win_rate"], 1), "bets": r["bets"], "avg_odds": round(r["avg_odds"], 2),
               "max_drawdown": round(r["max_drawdown"], 1), "luck_low": round(r["boot_p05"], 1), "luck_high": round(r["boot_p95"], 1),
               "sharpe": round(r["t_monthly"], 2), "months_up": r["months_up"], "first_half": round(r["first_half"], 1),
-              "second_half": round(r["second_half"], 1), "status": "proven" if proven else ("holds-both-halves" if both else "not-proven")}
+              "second_half": round(r["second_half"], 1), "status": "candidate" if proven else "not-proven", "holds_both_halves": both, "run": "Sportsbook comparison"}
         cum, run = [], 0.0
         for m in r["monthly"]:
             run += m if isinstance(m, (int, float)) else m.get("net", 0.0)
@@ -46,16 +50,20 @@ if __name__ == "__main__":
                 f"- Worst drawdown {r['max_drawdown']:.1f} units." + (" The bankroll was lost at some point." if r.get("bust") else ""), "",
                 "```chart", "type: line", f"labels: {json.dumps([str(i + 1) for i in range(len(cum))])}", "series:",
                 '  - title: "cumulative units by test month"', f"    data: {json.dumps(cum)}", "tension: 0.1", "width: 90%", "```", "",
-                "Run: [[Sportsbook comparison]]"]
+                "Run: [[Sportsbook comparison]]. Desk: [[Dashboard]]."]
         with open(os.path.join(folder, title + ".md"), "w", encoding="utf-8") as f:
             f.write("\n".join(body) + "\n")
         if r.get("ranked"):
             lines.append(f"| {r['rank']} | [[{title}\\|{r['name']}]] | {r['net']:+.1f} | {r['flat_net']:+.1f} | {r['roi']:+.1f}% | {r['bets']} | "
                          f"{r['max_drawdown']:.1f} | {r['boot_p05']:+.1f} to {r['boot_p95']:+.1f} | {r['first_half']:+.1f} / {r['second_half']:+.1f} | {r['months_up']}/{r['test_months']} |")
     s = d["sanity"]
+    top = max((r for r in rows if r.get("ranked")), key=lambda r: r["net"])
     note = f"""---
 type: backtest
+family: sportsbook
 date: {day}
+best: {json.dumps(top["name"])}
+best_net_units: {round(top["net"], 2)}
 tags: [sportsbook, backtest]
 ---
 
@@ -69,8 +77,8 @@ Fifteen ways of picking sportsbook bets, replayed month by month on the two-year
 
 ```dataview
 TABLE WITHOUT ID file.link AS "approach", net_units AS "net", flat_units AS "flat", roi AS "ROI %", bets, max_drawdown AS "drawdown", luck_low AS "luck low", luck_high AS "luck high", first_half AS "1st half", second_half AS "2nd half", status
-FROM "Sportsbook"
-WHERE type = "sportsbook-approach" AND ranked = true
+FROM "{V.STRAT_SB}"
+WHERE ranked = true
 SORT net_units DESC
 ```
 
@@ -109,7 +117,9 @@ Three European books (1xBet, Coolbet, Unibet NL) price NHL totals as 60-minute b
 - No stake limits or account restrictions are modelled.
 
 Code: `backtest/sb15.py`, `tools/sb15_run.py`, `tests/test_sb15.py`.
+
+[[Dashboard]]
 """
-    with open(os.path.join(VAULT, "Backtests", "Sportsbook comparison.md"), "w", encoding="utf-8") as f:
+    with open(V.path(V.BACKTESTS, "Sportsbook comparison.md"), "w", encoding="utf-8") as f:
         f.write(note)
     print(f"{len(rows)} sportsbook notes written")

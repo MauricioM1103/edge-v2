@@ -5,10 +5,14 @@
 import datetime as dt
 import json
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from tools import vault_paths as V  # noqa: E402
+
 SRC = os.path.join(ROOT, ".odds_cache", "sb_seasons_results.json")
-NOTE = os.path.join(ROOT, "Kalshi Market Making Research", "Backtests", "Sportsbook by season.md")
+NOTE = V.path(V.BACKTESTS, "Sportsbook by season.md")
 NAMES = {"nfl": "NFL", "ncaaf": "College football", "nba": "NBA", "nhl": "NHL", "mlb": "MLB", "epl": "Premier League"}
 
 
@@ -26,7 +30,7 @@ if __name__ == "__main__":
     rk, C, h, want = R["ranking"], R["cycles"], R["history"], R["wanted"]
     best = next(r for r in rk if r["id"] == R["best"])
     tested = sum(len(d["seasons"]) - 1 for d in R["sports"].values())
-    L = ["---", "type: backtest", f"date: {dt.date.today().isoformat()}", "games: ", f"best: \"{best['name']}\"", f"best_net_units: {best['net']}",
+    L = ["---", "type: backtest", "family: sportsbook", f"date: {dt.date.today().isoformat()}", "games: ", f"best: \"{best['name']}\"", f"best_net_units: {best['net']}",
          "tags: [backtest, sportsbook, seasons]", "---", "", "# Sportsbook by season", "",
          f"The approaches of [[Sportsbook comparison]], judged a season at a time instead of a month at a time. Saved odds history: "
          f"{h['first_day']} to {h['last_day']}, {h['offers']:,} offers, six sports. Code: `backtest/sb_seasons.py`, `tools/sb_seasons_run.py`.", "",
