@@ -87,6 +87,47 @@ def test_state():
     check("missing scores do not break it", V.state(pick(), ev(hs=None, as_=None))["score"] == "")
 
 
+def prop(sel="Roope Hintz Over 1.5", point=1.5, market="player_points", **kw):
+    return pick(market=market, selection=sel, point=point, market_family="prop", **kw)
+
+
+def stat(value=None, status="ok"):
+    return {"status": status, "value": value, "player": "Roope Hintz", "label": "points", "detail": ""}
+
+
+def test_props():
+    print("== how an in-play player prop stands")
+    s = V.state(prop(), ev(), stat(0.0))
+    check("an over short of its line says what the player has and still needs", s["grade"] is None and s["note"] == "has 0, needs 2 more", str(s))
+    s = V.state(prop(), ev(), stat(2.0))
+    check("an over past its line is ahead", s["grade"] == "winning" and s["note"] == "has 2", str(s))
+    s = V.state(prop("Roope Hintz Under 1.5"), ev(), stat(1.0))
+    check("an under below its line says how much room is left", s["grade"] is None and s["note"] == "has 1, no room left", str(s))
+    s = V.state(prop("A Under 6.5", 6.5), ev(), stat(4.0))
+    check("an under with room says so", s["note"] == "has 4, room for 2 more", str(s))
+    s = V.state(prop("A Under 6.5", 6.5), ev(), stat(7.0))
+    check("an under past its line is behind", s["grade"] == "losing" and s["note"] == "has 7", str(s))
+    check("a half number keeps its decimal", V.state(prop("A Over 5.5", 5.5), ev(), stat(0.5))["note"] == "has 0.5, needs 6 more")
+    s = V.state(prop(), ev())
+    check("with no box score the prop still shows clock and score only", s["grade"] is None and s["note"] == "" and s["phase"] == "live", str(s))
+    check("a box score that could not be read adds nothing", V.state(prop(), ev(), stat(status="unavailable"))["note"] == "")
+    check("a player not in the game yet adds nothing while it is live", V.state(prop(), ev(), stat(status="dnp"))["note"] == "")
+    check("a stat is ignored on a game pick", V.state(pick(), ev(), stat(5.0))["note"] == "")
+    done = ev(state="post", detail="Final")
+    s = V.state(prop(kept=True), done, stat(2.0))
+    check("a remembered prop shows its result at the final", s["phase"] == "done" and s["grade"] == "win" and s["note"] == "had 2", str(s))
+    check("and a loss", V.state(prop(kept=True), done, stat(1.0))["grade"] == "loss")
+    check("landing on a whole-number line is a push", V.state(prop("A Over 2", 2, kept=True), done, stat(2.0))["grade"] == "push")
+    s = V.state(prop(kept=True), done, stat(status="dnp"))
+    check("a player who did not play has no result", s["grade"] is None and s["note"] == "did not play", str(s))
+    check("a ledger prop still waits for the grader", V.state(prop(), done, stat(2.0))["phase"] == "final")
+    from ui.desk import live_ticket_html
+    h = live_ticket_html(prop(), V.state(prop(), ev(), stat(2.0)), 15.0)
+    check("the ticket shows the standing with the count", ">Ahead, has 2<" in h and "is-ahead" in h, h[-300:-150])
+    h = live_ticket_html(prop(), V.state(prop(), ev(), stat(0.0)), 15.0)
+    check("the ticket shows the count when there is no standing yet", ">Has 0, needs 2 more<" in h)
+
+
 def test_ticket():
     print("== the in-play ticket")
     from ui.desk import live_ticket_html
@@ -106,6 +147,7 @@ def test_ticket():
 
 
 if __name__ == "__main__":
+    test_props()
     test_ticket()
     test_in_play()
     test_state()

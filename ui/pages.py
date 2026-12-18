@@ -2804,7 +2804,6 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     dropped = []  # kept for compatibility with the "capped out" expander below
 
     # Build a status/score cell for an edge based on ESPN state.
-    from datetime import datetime
     from zoneinfo import ZoneInfo
     CT = ZoneInfo("America/Chicago")
 

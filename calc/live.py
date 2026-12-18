@@ -71,12 +71,14 @@ def _side(p: dict, home: str, away: str) -> Optional[str]:
     return None
 
 
-def state(p: dict, ev: Optional[dict]) -> dict:
+def state(p: dict, ev: Optional[dict], stat: Optional[dict] = None) -> dict:
     """How an in-play pick stands: phase (live / final / wait), clock, score, ahead or behind.
 
     `grade` is winning / losing / tied, or None when it cannot be said (a
-    player prop, a team the feed names differently, no score yet).
+    team the feed names differently, no score yet, a prop with no box score).
+    `stat` is the box-score lookup for a player prop (apis.espn_boxscore.lookup_player_stat).
     """
+    is_prop = p.get("market_family") == "prop"
     if not ev:
         # No feed for this game (a sport the scoreboard does not carry, or an id it does not know):
         # the ticket stays, but nothing claims to be live.
@@ -91,7 +93,11 @@ def state(p: dict, ev: Optional[dict]) -> dict:
     if st == "post":
         if p.get("kept") and "final" in detail.lower():
             # A ticket the Board only remembered: nothing else will grade it, so it shows its own result.
-            return {"phase": "done", "detail": detail, "score": score, "grade": _grade(p, home, away, hs, as_, final=True), "note": ""}
+            if is_prop:
+                grade, note = _prop_final(p, stat)
+            else:
+                grade, note = _grade(p, home, away, hs, as_, final=True), ""
+            return {"phase": "done", "detail": detail, "score": score, "grade": grade, "note": note}
         if "final" in detail.lower() or not detail:
             return {"phase": "final", "detail": "Final, waiting to be graded", "score": score, "grade": None, "note": ""}
         # postponed, cancelled, suspended: the feed files these as over, with no result
@@ -99,7 +105,9 @@ def state(p: dict, ev: Optional[dict]) -> dict:
     if st == "pre":
         return {"phase": "wait", "detail": "Start delayed", "score": "", "grade": None, "note": ""}
     grade, note = None, ""
-    if (p.get("market") or "").lower() == "totals" and p.get("market_family") != "prop":
+    if is_prop:
+        grade, note = _prop_live(p, stat)
+    elif (p.get("market") or "").lower() == "totals":
         side = _side(p, home.get("name"), away.get("name"))
         if side:
             grade, note = _total(side == "home", p.get("point"), hs, as_)
@@ -118,6 +126,41 @@ def _grade(p: dict, home: dict, away: dict, hs: Optional[int], as_: Optional[int
     return _grade_offshore_pick(p.get("market"), side, p.get("point"), hs, as_, is_final=final, is_live=not final, three_way=three)
 
 
+def _num(v: float) -> str:
+    return str(int(v)) if float(v) == int(v) else f"{v:g}"
+
+
+def _prop_value(p: dict, stat: Optional[dict]):
+    """(over?, line, the player's number so far), or None when any of them is missing."""
+    side = P._prop_side(p)
+    if not stat or stat.get("status") != "ok" or side is None:
+        return None
+    try:
+        return side == "over", float(p.get("point")), float(stat.get("value"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _prop_live(p: dict, stat: Optional[dict]) -> tuple:
+    """A player's count only goes up, so a prop reads like a total: what he has, and what is needed or left."""
+    got = _prop_value(p, stat)
+    if got is None:
+        return None, ""
+    over, pt, v = got
+    grade, rest = _count(over, pt, v)
+    return grade, f"has {_num(v)}" + (f", {rest}" if rest else "")
+
+
+def _prop_final(p: dict, stat: Optional[dict]) -> tuple:
+    if stat and stat.get("status") in ("dnp", "not_found"):
+        return None, "did not play"
+    got = _prop_value(p, stat)
+    if got is None:
+        return None, ""
+    over, pt, v = got
+    return P.grade_prop(v, pt, "over" if over else "under"), f"had {_num(v)}"
+
+
 def _total(over: bool, point, hs: Optional[int], as_: Optional[int]) -> tuple:
     """A total in play only moves one way, so it is not ahead or behind until
     the line is passed. Before that it says what is still needed, or left."""
@@ -127,7 +170,10 @@ def _total(over: bool, point, hs: Optional[int], as_: Optional[int]) -> tuple:
         return None, ""
     if hs is None or as_ is None:
         return None, ""
-    total = hs + as_
+    return _count(over, pt, hs + as_)
+
+
+def _count(over: bool, pt: float, total: float) -> tuple:
     if total > pt:
         return ("winning" if over else "losing"), ""
     if over:

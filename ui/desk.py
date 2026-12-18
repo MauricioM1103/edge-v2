@@ -174,7 +174,8 @@ def live_ticket_html(p: dict, s: dict, unit_dollars: float) -> str:
     units = float(p.get("risk_units") or 0)
     cls, word = STAND.get(s.get("grade"), ("open", ""))
     lg = f'{(p.get("sport") or "").upper()} {_market(p.get("market")).lower()}'.strip()
-    word = word or (s.get("note") or "").capitalize()
+    note = s.get("note") or ""
+    word = f"{word}, {note}" if word and note else word or note.capitalize()
     stand = f'<em class="tk-stand">{esc(word)}</em>' if word else ""
     score = f'<span class="tk-score">{reel(s["score"])}</span>' if s.get("score") else ""
     return (
@@ -200,13 +201,32 @@ def _live_states(picks: List[dict]) -> List[tuple]:
             evs = []
         return next((x for x in evs if str(x.get("id")) == str(p.get("event_id"))), None)
 
-    out = []
+    def stat(p, ev):
+        """The player's number so far, for a prop whose game is on or over. One fetch per game per redraw."""
+        if p.get("market_family") != "prop" or not ev or ev.get("status_state") not in ("in", "post"):
+            return None
+        from apis import espn_boxscore
+        from storage.picks import _prop_player
+        sport, eid = (p.get("sport") or "").lower(), str(p.get("event_id") or "")
+        if (sport, eid) not in fetched:      # the box score cache never expires: drop the old copy first
+            espn_boxscore.forget(sport, eid)
+            fetched.add((sport, eid))
+        try:
+            return espn_boxscore.lookup_player_stat(sport, eid, _prop_player(p), (p.get("market") or "").lower())
+        except Exception:
+            return None
+
+    out, fetched = [], set()
     for p in picks:
         ev = find(p)
         if ev is None:   # the undated scoreboard has moved on: ask for the day the game started
             start = V._start(p)
             ev = find(p, start.astimezone(CT).strftime("%Y%m%d")) if start else None
-        out.append((p, V.state(p, ev)))
+        out.append((p, V.state(p, ev, stat(p, ev))))
+    if fetched:          # leave nothing mid-game behind for the grader to read as final
+        from apis import espn_boxscore
+        for sport, eid in fetched:
+            espn_boxscore.forget(sport, eid)
     return out
 
 

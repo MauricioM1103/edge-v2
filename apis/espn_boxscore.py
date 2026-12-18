@@ -282,6 +282,11 @@ def fetch_summary(sport_key: str, event_id: str) -> Optional[dict]:
     return data
 
 
+def forget(sport_key: str, event_id: str) -> None:
+    """Drop one game's cached summary, so the next read is fresh (for a game still in play)."""
+    _SUMMARY_CACHE.pop(((sport_key or "").lower(), str(event_id)), None)
+
+
 def clear_cache() -> None:
     _SUMMARY_CACHE.clear()
 
