@@ -548,7 +548,14 @@ def desk_state(settings: dict) -> dict:
     d = data.get("date")
     date_txt = (d.strftime("%A, %b ") + str(d.day)) if d else ""
     live = D.record(paper)
-    return {"data": data, "cands": cands, "card": card, "passed": passed, "new": new, "everything": everything, "paper": paper,
+    feed = ""
+    if not demo:
+        try:
+            from apis import odds as _odds
+            feed = D.feed_note(_odds.describe_fetch_problems(), int(data.get("games") or 0), int(data.get("sharp") or 0), len(cands))
+        except Exception:
+            feed = ""
+    return {"feed": feed, "data": data, "cands": cands, "card": card, "passed": passed, "new": new, "everything": everything, "paper": paper,
             "backtest": backtest, "unit_dollars": unit_dollars, "shown": shown, "playing": playing, "on_card": on_card,
             "at_risk": at_risk, "date_txt": date_txt, "live": live}
 
@@ -572,6 +579,9 @@ def render_desk(settings: dict):
         f'<div><dt>units won</dt><dd class="{"good" if won > 0 else "bad" if won < 0 else ""}">{reel(f"{won:+.2f}")}</dd></div>'
         f'<div><dt>units at risk today</dt><dd>{reel(f"{at_risk:g}")}</dd></div>'
         f'<div><dt>one unit</dt><dd>{reel(("$" + format(unit_dollars, ",.0f")) if unit_dollars > 0 else "not set")}</dd></div></dl></header>')
+    if s["feed"] and (on_card or "hint err" not in "".join(data.get("messages") or [])):
+        # With no picks showing, the empty card below repeats a feed error itself.
+        html(f'<div class="hint err">{esc(s["feed"])}</div>')
     if on_card:
         money = f' &middot; ${at_risk * unit_dollars:,.2f}' if unit_dollars > 0 else ""
         html(f'<div class="slipbar" role="status"><span>On the card</span>'

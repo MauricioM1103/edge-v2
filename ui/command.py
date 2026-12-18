@@ -60,6 +60,10 @@ def render_command(settings: dict):
     import streamlit.components.v1 as components
     from ui.desk import desk_state
     s = desk_state(settings)
+    if s.get("feed"):
+        import html as _h
+        from ui.components import html
+        html(f'<div class="hint err">{_h.escape(s["feed"])}</div>')
     d = desk_payload(s["card"], s["playing"], s["live"], s["at_risk"], s["date_txt"], s["unit_dollars"])
     # The page sets its own height once it has drawn; this is the height until then.
     components.html(station_html(d), height=900 + 150 * ((len(d["card"]) + 2) // 3), scrolling=False)

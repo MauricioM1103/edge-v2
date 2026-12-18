@@ -291,3 +291,26 @@ def from_ledger(p: dict) -> dict:
         "fair": p.get("projected_prob"), "note": p.get("capper_note"), "steps": p.get("steps") or [],
         "trial": p.get("trial") if (p.get("source") or "") == "handicapper-trial" else None, "rule": p.get("trial_rule"),
     }
+
+
+def feed_note(problem: str, games: int, sharp: int, prices: int) -> str:
+    """One plain line for a slate that may be thin for the wrong reason, or "".
+
+    problem   what the odds feed reported (apis.odds.describe_fetch_problems)
+    games     games on the slate
+    sharp     how many of them carry a sharp line to judge prices against
+    prices    prices the agent could actually look at
+
+    A failed request for one sport used to look exactly like a quiet day:
+    fewer games, no picks, nothing said."""
+    parts = []
+    if problem:
+        parts.append(problem.strip())
+    if games and not prices:
+        if sharp:
+            parts.append(f"No prices could be judged: {sharp} of {games} games have a sharp line, and none of their "
+                         f"prices are in the agent's range yet. This is not a verdict on the slate.")
+        else:
+            parts.append(f"No prices could be judged: none of the {games} games has a sharp line yet, "
+                         f"so this is not a verdict on the slate.")
+    return " ".join(parts)

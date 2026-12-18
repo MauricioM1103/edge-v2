@@ -1938,6 +1938,8 @@ def render_dashboard(settings: dict, collect: bool = False):
         ) or []
         return {"rows": rows, "sports": list(sports_list), "date": picked_date, "is_today": is_today,
                 "games": sum(len(v) for v in pinnacle_games_by_sport.values()),
+                "sharp": sum(1 for v in pinnacle_games_by_sport.values() for og in v
+                             if any((b.get("title") or "").lower() == "pinnacle" for b in (og.get("bookmakers") or []))),
                 "messages": list(st.session_state.get("_desk_msgs") or [])}
     _new_sports, _new_markets = _render_board_filters_widget(
         all_available_sports, saved_board_sports, saved_board_markets, all_markets_opts,

@@ -242,6 +242,20 @@ def test_ledger():
         check("an open one carries no profit", D.from_ledger(rows[1])["status"] == "open" and D.from_ledger(rows[1])["pl"] == 0.0)
 
 
+def test_feed_note():
+    print("== the line that says why the slate looks thin")
+    check("nothing to say on a normal read", D.feed_note("", 66, 40, 51) == "")
+    check("a feed problem is passed on even when picks are on the card",
+          "nba: no odds available" in D.feed_note("Odds feed problem. nba: no odds available (URLError)", 25, 10, 12))
+    quiet = D.feed_note("", 25, 0, 0)
+    check("no prices and no sharp lines says so, with the counts", "25 games" in quiet and "none" in quiet.lower(), quiet)
+    part = D.feed_note("", 25, 4, 0)
+    check("no prices with some sharp lines gives the count", "4 of 25" in part, part)
+    check("no games at all is not a warning", D.feed_note("", 0, 0, 0) == "")
+    both = D.feed_note("Odds feed problem. nhl: no odds available (TimeoutError)", 25, 0, 0)
+    check("a feed problem and an empty read are both reported", "nhl" in both and "25 games" in both, both)
+
+
 if __name__ == "__main__":
     test_steps()
     test_funnel()
@@ -251,5 +265,6 @@ if __name__ == "__main__":
     test_trial_version()
     test_cells_trial()
     test_ledger()
+    test_feed_note()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
     sys.exit(1 if FAILS else 0)
