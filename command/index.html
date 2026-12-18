@@ -54,6 +54,12 @@
   .note{color:var(--steel);font-size:12px;margin:8px 0 0}
   .toggle{all:unset;cursor:pointer;font:600 11px Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--steel);border:1px solid var(--line);padding:6px 10px;margin-left:auto}
   @media (pointer:coarse),(max-width:700px){.toggle{display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;padding:0 16px;font-size:13px}}
+  #tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 18px 0;max-width:1500px;margin:0 auto;scrollbar-width:none}
+  .embed #tabs{max-width:1180px}
+  #tabs button{all:unset;cursor:pointer;flex:none;box-sizing:border-box;min-height:34px;display:inline-flex;align-items:center;font:600 12px Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--steel);border:1px solid var(--line);border-bottom:2px solid var(--c,var(--steel));padding:0 12px;transition:background-color .15s ease,color .15s ease}
+  #tabs button[aria-pressed=true]{color:var(--text);background:var(--panel2)} #tabs button:focus-visible{outline:2px solid var(--amber)}
+  @media (hover:hover) and (pointer:fine){#tabs button:hover{color:var(--text)}}
+  @media (pointer:coarse),(max-width:700px){#tabs button{min-height:44px}}
   .toggle+.toggle{margin-left:0} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .toggle:focus-visible{outline:2px solid var(--amber)} .toggle[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
   @keyframes arrive{from{opacity:0;transform:translateY(8px)}}
@@ -96,6 +102,7 @@
   <button class="toggle" id="holo" aria-pressed="false">Hologram</button>
   <button class="toggle" id="motion" aria-pressed="true">Motion on</button>
 </header>
+<nav id="tabs" aria-label="Zoom to a wing"></nav>
 <div class="wrap">
   <div class="stage" id="stage">
     <canvas id="c" width="960" height="640" role="img" aria-label="Map of the station: the Bridge at the centre, six wings around it, agents at their posts. The same information is in the roster list."></canvas>
@@ -176,6 +183,29 @@ const STARS = stars();
 const FLEET = [{v:5,o:40,y:36,l:46},{v:3,o:150,y:58,l:32},{v:8,o:230,y:76,l:22}];
 const PATROL = [[296,150,392,246,.05,0],[664,490,568,372,.04,.5],[296,490,392,372,.045,.3],[664,150,568,246,.035,.7]];
 
+// Workstations on each wing's floor: a desk, two screens, a chair. Agents sit at them between walks.
+const DESKS = {}; ["strategy","backtest","research","market","risk","journal"].forEach(id => { const r=ROOMS[id]; DESKS[id]=[[r.x+26,r.y+104],[r.x+104,r.y+104],[r.x+182,r.y+104],[r.x+40,r.y+150]].map(d => ({x:d[0],y:d[1],by:null})); });
+function seat(o){ const ds=DESKS[o.a.wing]; if(!ds || Math.random()<.3) return null; ds.forEach(d => { if(d.by===o) d.by=null; });
+  const open=ds.filter(d => !d.by); if(!open.length) return null; const d=open[Math.floor(Math.random()*open.length)]; d.by=o; return [d.x+56,d.y+28]; }                 // beside the desk, so the screens stay in view
+function desk(d,col,t,i){
+  const used=d.by && !d.by.moving && Math.hypot(d.by.x-d.x-56,d.by.y-d.y-28)<3;
+  g.fillStyle="#0b0d11"; g.fillRect(d.x+15,d.y+22,14,11); g.fillStyle="#1d2129"; g.fillRect(d.x+16,d.y+20,12,4);          // chair
+  g.fillStyle="#3a404c"; g.fillRect(d.x,d.y+8,44,10); g.fillStyle=col; g.globalAlpha=.7; g.fillRect(d.x,d.y+17,44,1); g.globalAlpha=1;
+  g.fillStyle="#22262e"; g.fillRect(d.x+3,d.y+18,3,8); g.fillRect(d.x+38,d.y+18,3,8);
+  for(let k=0;k<2;k++){ const mx=d.x+2+k*21; g.fillStyle="#07080a"; g.fillRect(mx,d.y-8,19,14); g.fillRect(mx+8,d.y+6,3,2);
+    g.fillStyle=col; g.globalAlpha=used?.9:.3;
+    if(used){ const n=RM?3:1+Math.floor((t*3+i+k*2)%4); for(let l=0;l<n;l++) g.fillRect(mx+2,d.y-6+l*3,6+((i*5+l*7+k*3)%10),2); }
+    else g.fillRect(mx+2,d.y-6,15,1);
+    g.globalAlpha=1; }
+  if(used){ g.fillStyle=col; g.globalAlpha=RM?.12:.09+.05*Math.sin(t*6+i); g.fillRect(d.x-2,d.y+18,48,16); g.globalAlpha=1; }       // screen light on the sitter
+}
+function plant(x,y,t,i){ g.fillStyle="#5a4632"; g.fillRect(x-4,y-6,8,6); const sw=RM?0:Math.round(Math.sin(t*.9+i));
+  g.fillStyle="#2f7d54"; g.fillRect(x-1,y-16,2,10); g.fillRect(x-6+sw,y-13,5,3); g.fillRect(x+1+sw,y-17,5,3); g.fillStyle="#46a773"; g.fillRect(x-3+sw,y-20,4,3); }
+function furnish(id,col,t){
+  const r=ROOMS[id], gl=g.createRadialGradient(r.x+r.w/2,r.y+130,8,r.x+r.w/2,r.y+130,150);
+  gl.addColorStop(0,col+"30"); gl.addColorStop(1,col+"00"); g.fillStyle=gl; g.fillRect(r.x+3,r.y+70,r.w-6,r.h-73);
+  DESKS[id].forEach((d,i) => desk(d,col,t,i)); plant(r.x+r.w-16,r.y+92,t,r.x); plant(r.x+16,r.y+r.h-8,t,r.y);
+}
 function oct(x,y,r){ g.beginPath(); for(let i=0;i<8;i++){ const a=Math.PI/8+i*Math.PI/4; g[i?"lineTo":"moveTo"](x+r*Math.cos(a), y+r*Math.sin(a)); } g.closePath(); }
 function room(id, label, col, t){
   const r = ROOMS[id];
@@ -205,7 +235,7 @@ function scene(t){
   Object.values(DOOR).forEach(d => { g.strokeStyle="#4a5160"; g.lineWidth=34; g.beginPath(); g.moveTo(d[0],d[1]); g.lineTo(d[2],d[3]); g.stroke();
     g.strokeStyle="#1b1e25"; g.lineWidth=28; g.stroke(); g.strokeStyle="#ff4d4f33"; g.lineWidth=2; g.stroke(); });
   g.font="600 12px Consolas, monospace"; g.textBaseline="alphabetic";
-  D.wings.filter(w => ROOMS[w.id]).forEach((w,i) => room(w.id, String(i+1).padStart(2,"0")+" "+w.name.toUpperCase(), w.color, t));
+  D.wings.filter(w => ROOMS[w.id]).forEach((w,i) => { room(w.id, String(i+1).padStart(2,"0")+" "+w.name.toUpperCase(), w.color, t); if(DESKS[w.id]) furnish(w.id, w.color, t); });
   // results throne
   room("throne","07 RESULTS THRONE","#5fd08f",t);
   const th=ROOMS.throne; D.board.slice(0,6).forEach((r,i) => { const hh=Math.min(52,Math.abs(r.net)*2.4+3); g.fillStyle=r.net>=0?"#5fd08f":"#ff4d4f"; g.fillRect(th.x+24+i*22, th.y+128-hh, 14, hh); });
@@ -282,7 +312,10 @@ function droid(x,y,step,t){                                 // a low tracked box
 }
 
 // ---- who stands where, and how they move
-let RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Motion is on unless it was switched off here before. A device that asks for less motion gets a calmer station
+// (slower walking, no flicker), not a frozen one: a still map reads as a broken page.
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let RM = false; try { RM = localStorage.getItem("station-motion") === "off"; } catch(e) {}
 const A = [];
 function spot(id){ if(id==="bridge"){ const a=rnd(0,6.28), r=rnd(48,74); return [BR.x+r*Math.cos(a), BR.y+10+r*.8*Math.sin(a)]; }
   const r=ROOMS[id]; return [rnd(r.x+22,r.x+r.w-22), rnd(r.y+92,r.y+r.h-14)]; }
@@ -296,16 +329,17 @@ function tripToBridge(o){                                   // door, corridor, t
 let nextTrip = 6;
 function step(dt,t){
   nextTrip -= dt;
-  if(nextTrip<0){ nextTrip=rnd(7,13); const c=A.filter(o => o.a.shown==="on shift" && o.a.wing!=="bridge" && !o.path.length); if(c.length) tripToBridge(c[Math.floor(Math.random()*c.length)]); }
+  if(nextTrip<0){ nextTrip=rnd(7,13); const free=A.filter(o => o.a.shown!=="blocked" && o.a.wing!=="bridge" && !o.path.length), on=free.filter(o => o.a.shown==="on shift"), c=on.length?on:free; if(c.length) tripToBridge(c[Math.floor(Math.random()*c.length)]); }
   A.forEach(o => {
     o.moving=false;
-    if(o.a.shown==="blocked" || o.a.shown==="silent") return;           // stuck at their post
+    if(o.a.shown==="blocked") return;                                    // stuck at their post until the Boss answers
+    const slow=(o.a.shown==="silent" ? .5 : 1)*(CALM ? .6 : 1);          // a silent agent still paces, slowly
     if(o.wait>0){ o.wait-=dt; return; }
     const dx=o.tx-o.x, dy=o.ty-o.y, dist=Math.hypot(dx,dy), from=Math.hypot(o.x-(o.sx??o.x),o.y-(o.sy??o.y)),
-          sp=(o.a.kind==="commander"?26:o.path.length?46:30)*dt*Math.max(.3,Math.min(1,(from+3)/16,(dist+3)/16));
+          sp=slow*(o.a.kind==="commander"?26:o.path.length?46:30)*dt*Math.max(.3,Math.min(1,(from+3)/16,(dist+3)/16));
     if(dist<=sp){ o.x=o.tx; o.y=o.ty;
       if(o.path.length){ const n=o.path.shift(); if(n==="report"){ o.wait=3.2; o.reporting=3.2; } else { o.tx=n[0]; o.ty=n[1]; o.sx=o.x; o.sy=o.y; } }
-      else { o.wait = o.a.shown==="idle" ? rnd(5,11) : rnd(1.2,4.5); [o.tx,o.ty]=spot(o.a.wing); o.sx=o.x; o.sy=o.y; }
+      else { o.wait = o.a.shown==="silent" ? rnd(4,8) : o.a.shown==="idle" ? rnd(3,7) : rnd(1.2,4.5); o.seat=seat(o); [o.tx,o.ty]=o.seat||spot(o.a.wing); o.sx=o.x; o.sy=o.y; }
     } else { o.x+=dx/dist*sp; o.y+=dy/dist*sp; o.moving=true; if(Math.abs(dx)>1) o.face=dx<0?-1:1; }
     if(o.reporting>0) o.reporting-=dt;
   });
@@ -366,7 +400,7 @@ function hologram(t){
   g.fillStyle="rgba(2,3,6,.78)"; g.fillRect(0,0,W,H);
   const gr=g.createLinearGradient(0,BR.y,0,60); gr.addColorStop(0,`rgba(${HC},.3)`); gr.addColorStop(1,`rgba(${HC},0)`);
   g.fillStyle=gr; g.beginPath(); g.moveTo(BR.x-26,BR.y+6); g.lineTo(BR.x+26,BR.y+6); g.lineTo(830,64); g.lineTo(130,64); g.closePath(); g.fill();
-  g.globalAlpha=RM?1:.93+.07*Math.sin(t*9);
+  g.globalAlpha=RM||CALM?1:.93+.07*Math.sin(t*9);
   g.strokeStyle=`rgba(${HC},.2)`; g.lineWidth=1;                                        // the deck grid, in perspective
   for(let i=0;i<=6;i++){ const y=262+i*i*5.2; g.beginPath(); g.moveTo(176-i*9,y); g.lineTo(784+i*9,y); g.stroke(); }
   for(let i=0;i<=10;i++){ const x=176+i*60.8; g.beginPath(); g.moveTo(x,262); g.lineTo(480+(x-480)*1.18,449); g.stroke(); }
@@ -401,11 +435,42 @@ function rooms(t){                                        // the same numbers on
   const f=Math.min(1,DK.at_risk/10); g.lineWidth=5; g.strokeStyle="rgba(242,169,59,.25)"; g.beginPath(); g.arc(k.x+232,k.y+146,17,0,7); g.stroke();
   g.strokeStyle="#f2a93b"; g.beginPath(); g.arc(k.x+232,k.y+146,17,-Math.PI/2,-Math.PI/2+f*6.283); g.stroke();
 }
+// ---- the camera: a tab zooms into one wing, name tags and the latest report appear
+const CAM = {x:0,y:0,z:1,tx:0,ty:0,tz:1,on:null};
+function look(id){
+  const r=id==="bridge" ? {x:BR.x-150,y:BR.y-130,w:300,h:250} : ROOMS[id];
+  CAM.on = r ? id : null;
+  if(r){ CAM.tz=Math.min(W/(r.w+36),H/(r.h+36)); CAM.tx=Math.max(0,Math.min(W-W/CAM.tz,r.x+r.w/2-W/CAM.tz/2)); CAM.ty=Math.max(0,Math.min(H-H/CAM.tz,r.y+r.h/2-H/CAM.tz/2)); }
+  else { CAM.tx=0; CAM.ty=0; CAM.tz=1; }
+  if(RM){ CAM.x=CAM.tx; CAM.y=CAM.ty; CAM.z=CAM.tz; }
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.id||null)===CAM.on)));
+  if(HOLO && r) holo(0); show(null); kick();
+}
+function tags(t){                                         // inside a wing: who is who, and what the busiest one last reported
+  if(!CAM.on || CAM.z<1.4) return;
+  const here=A.filter(o => o.a.wing===CAM.on); g.textAlign="center";
+  let px=-99, up=0;
+  here.slice().sort((a,b) => a.x-b.x).forEach(o => { up = o.x-px<46 ? up+10 : 0; px=o.x;                       // tags that would collide step upward
+    const top=o.y-(o.a.kind==="droid"?52:o.a.kind==="commander"?76:70)-up, n=o.a.name.toUpperCase(); g.font="600 6px Consolas, monospace";
+    const w=g.measureText(n).width+6; g.fillStyle="#07080aee"; g.fillRect(o.x-w/2,top,w,9); g.strokeStyle=(WING[o.a.wing]||{}).color||"#98a1b0"; g.lineWidth=.5; g.strokeRect(o.x-w/2,top,w,9);
+    g.fillStyle="#e3e7ee"; g.fillText(n,o.x,top+6.5); });
+  const say=here.filter(o => o.a.last && o.a.shown!=="silent"), o=say[(RM?0:Math.floor(t/6))%Math.max(1,say.length)];
+  if(o){ const words=String(o.a.last).split(" "), lines=[""]; words.forEach(w => { if((lines[lines.length-1]+" "+w).length>30 && lines.length<3) lines.push(w); else lines[lines.length-1]=(lines[lines.length-1]+" "+w).trim(); });
+    if(lines[2] && lines[2].length>30) lines[2]=lines[2].slice(0,29)+"…";
+    g.font="5.5px Segoe UI, sans-serif"; const bw=104, bh=8+lines.length*7, bx=Math.max(CAM.x+4,Math.min(CAM.x+W/CAM.z-bw-4,o.x-bw/2)), by=o.y-(o.a.kind==="commander"?92:86)-bh;
+    g.fillStyle="#0b0d11f2"; g.fillRect(bx,by,bw,bh); g.strokeStyle="#f2a93b"; g.lineWidth=.6; g.strokeRect(bx,by,bw,bh); g.fillStyle="#f2a93b"; g.fillRect(o.x-1,by+bh,2,4);
+    g.fillStyle="#e3e7ee"; g.textAlign="left"; lines.forEach((l,i) => g.fillText(l,bx+5,by+9+i*7)); }
+  g.textAlign="left";
+}
 let last=0, started=false;
 function frame(ms){
-  const t=ms/1000, dt=Math.min(.5,t-last||0); last=t;
+  const t=ms/1000, dt=Math.max(0,Math.min(.5,t-last||0)); last=t;       // never a negative step
   if(!RM) step(dt,t);
-  scene(t); rooms(t); beam(t); figures(t); hologram(t);
+  const k=RM ? 1 : 1-Math.pow(.002,dt); CAM.x+=(CAM.tx-CAM.x)*k; CAM.y+=(CAM.ty-CAM.y)*k; CAM.z+=(CAM.tz-CAM.z)*k;      // eased, and it can turn round mid-move
+  g.setTransform(1,0,0,1,0,0); g.fillStyle="#020306"; g.fillRect(0,0,W,H);
+  g.setTransform(CAM.z,0,0,CAM.z,-CAM.x*CAM.z,-CAM.y*CAM.z);
+  scene(t); rooms(t); beam(t); figures(t); tags(t);
+  g.setTransform(1,0,0,1,0,0); hologram(t);
   if(picked) place(picked);
   if(!RM) requestAnimationFrame(frame); else started=false;
 }
@@ -414,7 +479,8 @@ function kick(){ if(!started || RM){ started=true; requestAnimationFrame(frame);
 // ---- picking an agent: from the map or from the list
 function place(o){
   const c=$("card"), s=cv.getBoundingClientRect().width/W, st=$("stage").getBoundingClientRect();
-  let x=o.x*s+16, y=o.y*s-110; if(x+c.offsetWidth>st.width-6) x=o.x*s-c.offsetWidth-16; if(x<6) x=6; if(y<6) y=o.y*s+26;
+  const ox=(o.x-CAM.x)*CAM.z, oy=(o.y-CAM.y)*CAM.z;
+  let x=ox*s+16, y=oy*s-110; if(x+c.offsetWidth>st.width-6) x=ox*s-c.offsetWidth-16; if(x<6) x=6; if(y<6) y=oy*s+26;
   c.style.left=x+"px"; c.style.top=y+"px";
 }
 function show(o){
@@ -426,21 +492,24 @@ function show(o){
     <div>${esc(a.last)}</div><div class="rl" style="margin:4px 0 0">${when(a.last_ts)} · reports to ${esc(line)}</div>${a.needs?`<div class="needs">Needs: ${esc(a.needs)}</div>`:""}`;
   c.classList.add("show"); c.setAttribute("aria-hidden","false"); place(o); if(RM) kick();
 }
-function at(ev){ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*W/r.width, y=(ev.clientY-r.top)*H/r.height;
+function at(ev){ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*W/r.width/CAM.z+CAM.x, y=(ev.clientY-r.top)*H/r.height/CAM.z+CAM.y;
   return A.filter(o => Math.abs(o.x-x)<17 && y>o.y-60 && y<o.y+8).sort((p,q) => q.y-p.y)[0] || null; }
 function pos(ev){ const r=cv.getBoundingClientRect(); return {x:(ev.clientX-r.left)*W/r.width, y:(ev.clientY-r.top)*H/r.height}; }
 function holo(v){ HOLO=v; HHOV=-1; if(v) show(null); $("holo").setAttribute("aria-pressed",String(!!v)); cv.style.cursor=v?"pointer":"crosshair"; if(RM) kick(); }
 cv.addEventListener("click", ev => { const p=pos(ev);
   if(HOLO){ holo(p.x>130 && p.x<830 && p.y>60 && p.y<516 ? (HOLO===1?2:1) : 0); return; }
-  const o=at(ev); if(!o && Math.abs(p.x-BR.x)<46 && Math.abs(p.y-(BR.y-8))<42){ holo(1); return; }
+  const o=at(ev), wx=p.x/CAM.z+CAM.x, wy=p.y/CAM.z+CAM.y; if(!o && Math.abs(wx-BR.x)<46 && Math.abs(wy-(BR.y-8))<42){ look(null); holo(1); return; }
   show(o); });
-$("holo").addEventListener("click", () => holo(HOLO ? 0 : 1));
+$("holo").addEventListener("click", () => { if(!HOLO) look(null); holo(HOLO ? 0 : 1); });
+$("tabs").innerHTML = '<button type="button" aria-pressed="true">Station</button>' + D.wings.filter(w => w.id==="bridge" || ROOMS[w.id]).map(w => `<button type="button" data-id="${esc(w.id)}" aria-pressed="false" style="--c:${esc(w.color)}">${esc(w.name)}</button>`).join("");
+$("tabs").addEventListener("click", ev => { const b=ev.target.closest("button"); if(b) look(b.dataset.id||null); });
 cv.addEventListener("mousemove", ev => { if(HOLO){ const p=pos(ev), near=HPOS.filter(q => Math.abs(q.x-p.x)<30 && p.y>q.y-140 && p.y<q.y+40).sort((a,b) => Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0], v=near?near.i:-1; if(v!==HHOV){ HHOV=v; if(RM) kick(); } return; }
   const h=at(ev); if(h!==hover){ hover=h; cv.style.cursor=h?"pointer":"crosshair"; if(RM) kick(); } });
 $("roster").addEventListener("click", ev => { const b=ev.target.closest("button"); if(!b) return; const o=A.find(z => z.a.id===b.dataset.id); show(picked===o?null:o); });
 document.addEventListener("keydown", ev => { if(ev.key==="Escape"){ if(HOLO) holo(0); else show(null); } });
-$("motion").addEventListener("click", () => { RM=!RM; $("motion").setAttribute("aria-pressed",String(!RM)); $("motion").textContent=RM?"Motion off":"Motion on"; kick(); });
+$("motion").addEventListener("click", () => { RM=!RM; try { localStorage.setItem("station-motion", RM?"off":"on"); } catch(e) {} $("motion").setAttribute("aria-pressed",String(!RM)); $("motion").textContent=RM?"Motion off":"Motion on"; kick(); });
 if(RM){ $("motion").setAttribute("aria-pressed","false"); $("motion").textContent="Motion off"; }
+A.forEach(o => { o.seat=seat(o); if(o.seat){ [o.x,o.y]=o.seat; [o.tx,o.ty]=o.seat; } });
 addEventListener("resize", () => { if(picked) place(picked); });
 $("deskalt").textContent = DK ? `The card for ${DK.date || "no date"}: ${DK.card.length} tickets, ${DK.card.filter(c => c.in_play).length} in play, ${DK.at_risk} units at risk. Paper record ${DK.record.w}-${DK.record.l}, ${DK.record.units>=0?"+":""}${DK.record.units} units. ${DK.board.length} tickets kept on the Board.` : "No card loaded on this machine.";
 // ---- inside the betting app: the same card under the map, as readouts and slates
