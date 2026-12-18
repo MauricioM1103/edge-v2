@@ -53,6 +53,7 @@
   .s-ready{color:var(--green);border-color:var(--green)} .s-not{color:var(--steel);border-color:var(--dim)} .s-acct{color:var(--amber);border-color:#7a5a1e}
   .note{color:var(--steel);font-size:12px;margin:8px 0 0}
   .toggle{all:unset;cursor:pointer;font:600 11px Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--steel);border:1px solid var(--line);padding:6px 10px;margin-left:auto}
+  @media (pointer:coarse),(max-width:700px){.toggle{display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;padding:0 16px;font-size:13px}}
   .toggle+.toggle{margin-left:0} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .toggle:focus-visible{outline:2px solid var(--amber)} .toggle[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
   @keyframes arrive{from{opacity:0;transform:translateY(8px)}}
