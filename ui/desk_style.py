@@ -5,7 +5,7 @@ DESK_CSS = r"""
   padding:18px 0 20px;border-bottom:1px solid var(--rule);margin-bottom:20px}
 .desk-eyebrow{font:500 11px/1 "Sofia Sans",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
 .desk-head .dh1{font:700 40px/1.02 "Sofia Sans","Sofia Sans",sans-serif;letter-spacing:-.03em;color:var(--ink);margin:0;padding:0}
-.desk-head .dh1 span{display:inline-block;margin-left:14px;font:500 15px/1 "Sofia Sans",sans-serif;letter-spacing:0;color:var(--muted)}
+.desk-head .dh1 .dh-date{display:inline-block;margin-left:14px;font:500 15px/1 "Sofia Sans",sans-serif;letter-spacing:0;color:var(--muted)}
 .desk-sub{margin:10px 0 0;color:var(--ink-dim);font-size:14px;max-width:62ch}
 .desk-stats{display:flex;gap:28px;margin:0}
 .desk-stats div{min-width:84px}
@@ -154,7 +154,7 @@ DESK_CSS = r"""
 .desk-empty-card p{margin:0;font-size:13.5px;line-height:1.6;color:var(--ink-dim);max-width:70ch}
 
 @media (max-width: 760px){
-  .desk-head .dh1{font-size:30px} .desk-head .dh1 span{display:block;margin:8px 0 0}
+  .desk-head .dh1{font-size:30px} .desk-head .dh1 .dh-date{display:block;margin:8px 0 0}
   .pf-nums{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tk-body{grid-template-columns:minmax(0,1fr) auto;gap:14px}
   .tk-stake{grid-column:1 / -1;text-align:left;display:flex;align-items:center;gap:12px}

@@ -23,11 +23,14 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 from calc import desk as D
+from calc import live as V
 from calc import reads as R
 from storage import agent_ledger
 from ui.components import html
+from ui.motion import reel
 
 CT = ZoneInfo("America/Chicago")
+LIVE_EVERY = 30   # seconds between scoreboard reads while a ticket is in play
 MARKET_NAME = {"h2h": "Moneyline", "spreads": "Spread", "totals": "Total", "btts": "Both teams score",
                "draw_no_bet": "Draw no bet"}
 VERDICT_COPY = {
@@ -158,6 +161,89 @@ def ticket_html(e: dict, unit_dollars: float, n: int) -> str:
         f'<details class="tk-why"><summary>Why the agent took it</summary>'
         f'<p>{esc(e.get("capper_note"))}</p>{trail_html(c.get("steps"), taken=True)}{checks_html(c)}</details>'
         f'</article>')
+
+
+STAND = {"winning": ("ahead", "Ahead"), "losing": ("behind", "Behind"), "tied": ("level", "Level")}
+
+
+def live_ticket_html(p: dict, s: dict, unit_dollars: float) -> str:
+    """A logged pick whose game has started: the same paper ticket, with the game's clock and score on it."""
+    from calc.odds import american_to_decimal
+    dec = float(p.get("price_decimal") or american_to_decimal(p.get("price_american")) or 0)   # Board rows keep only the American price
+    units = float(p.get("risk_units") or 0)
+    cls, word = STAND.get(s.get("grade"), ("open", ""))
+    lg = f'{(p.get("sport") or "").upper()} {_market(p.get("market")).lower()}'.strip()
+    word = word or (s.get("note") or "").capitalize()
+    stand = f'<em class="tk-stand">{esc(word)}</em>' if word else ""
+    score = f'<span class="tk-score">{reel(s["score"])}</span>' if s.get("score") else ""
+    return (
+        f'<article class="ticket tk-live is-{cls} ph-{esc(s.get("phase") or "live")}">'
+        f'<div class="tk-main"><div class="tk-lg">{esc(lg)}</div>'
+        f'<div class="tk-pick" role="heading" aria-level="3">{esc(p.get("selection"))}</div>'
+        f'<div class="tk-gm">{esc(p.get("event_name"))}</div>'
+        f'<div class="tk-now"><i class="tk-lamp"></i><b>{esc(s.get("detail"))}</b>{score}{stand}</div></div>'
+        f'<div class="tk-stub"><div class="tk-px">{dec:.2f}</div>'
+        f'<div class="tk-bk">{esc(p.get("book"))}</div>'
+        f'<div class="tk-st">{esc(_stake(units, unit_dollars))}</div></div>'
+        f'</article>')
+
+
+def _live_states(picks: List[dict]) -> List[tuple]:
+    """Each in-play pick with how it stands now, from the scoreboard (cached for 20 seconds)."""
+    from ui.pages import load_espn_scoreboard
+
+    def find(p, date=None):
+        try:
+            evs = load_espn_scoreboard((p.get("sport") or "").lower(), date) or []
+        except Exception:
+            evs = []
+        return next((x for x in evs if str(x.get("id")) == str(p.get("event_id"))), None)
+
+    out = []
+    for p in picks:
+        ev = find(p)
+        if ev is None:   # the undated scoreboard has moved on: ask for the day the game started
+            start = V._start(p)
+            ev = find(p, start.astimezone(CT).strftime("%Y%m%d")) if start else None
+        out.append((p, V.state(p, ev)))
+    return out
+
+
+def in_play_now(shown: tuple, source: str = "paper") -> List[dict]:
+    """In-play picks from the Desk's paper record, or ("board") from the Board's own ledger."""
+    try:
+        if source == "board":
+            from storage import picks as picks_store
+            rows = [p for p in picks_store.list_picks() if not p.get("legs")]   # a parlay is not one game
+        else:
+            rows = [p for p in agent_ledger.list_picks() if not agent_ledger.is_trial(p)]
+    except Exception:
+        return []
+    return V.in_play(rows, datetime.now(timezone.utc), shown=shown)
+
+
+def live_block(ids: tuple, shown: tuple, unit_dollars: float, source: str = "paper") -> None:
+    """Redrawn every LIVE_EVERY seconds on its own. It re-reads the ledger each
+    time, and asks for a full redraw when the set of tickets has changed or a
+    finished game is waiting to be graded (at most once in five minutes), so
+    the page around it never trails it."""
+    picks = in_play_now(shown, source)
+    states = _live_states(picks)
+    now_ts, asked = datetime.now(timezone.utc).timestamp(), f"_live_redraw_at_{source}"
+    changed = tuple(p.get("id") for p in picks) != ids
+    if changed or (any(s["phase"] == "final" for _, s in states) and now_ts - (st.session_state.get(asked) or 0.0) > 300):
+        st.session_state[asked] = now_ts
+        st.rerun()
+    html(f'<div class="tk-livehead" role="heading" aria-level="3">In play <span>{len(picks)}</span></div>'
+         '<div class="tickets tk-liveset">' + "".join(live_ticket_html(p, s, unit_dollars) for p, s in states) + "</div>")
+
+
+def draw_in_play(shown: tuple, unit_dollars: float, source: str = "paper", picks: Optional[List[dict]] = None) -> int:
+    """Draw the in-play tickets, if there are any, in their own refreshing block. Returns how many."""
+    picks = in_play_now(shown, source) if picks is None else picks
+    if picks:
+        st.fragment(run_every=LIVE_EVERY)(live_block)(tuple(p.get("id") for p in picks), shown, unit_dollars, source)
+    return len(picks)
 
 
 def ruler_html(rec: dict, title: str, sub: str) -> str:
@@ -310,13 +396,6 @@ def _backtest() -> List[dict]:
     return D.backtest_picks()
 
 
-def _paper() -> List[dict]:
-    try:
-        return [D.from_ledger(p) for p in agent_ledger.list_picks()]
-    except Exception:
-        return []
-
-
 def _record_view(picks: List[dict], title: str, sub: str):
     rec = D.record(picks)
     html(ruler_html(rec, title, sub))
@@ -426,31 +505,40 @@ def render_desk(settings: dict):
             st.session_state["_desk_settled_at"] = now_ts
     except Exception as ex:  # the page still draws if the ledger cannot be written
         html(f'<div class="hint warn">The paper record could not be updated: {esc(ex)}</div>')
-    everything = _paper()
+    try:
+        ledger = agent_ledger.list_picks()
+    except Exception:
+        ledger = []
+    everything = [D.from_ledger(p) for p in ledger]
     paper = D.agent_picks(everything)       # rows a trial version wrote for itself are not the agent's record
     backtest = _backtest()
 
     unit_dollars = float(settings.get("kalshi_cash") or 0) * float(settings.get("unit_pct") or 0.01)
-    at_risk = sum(float(e["capper"].get("units") or 0) for e in card)
+    # Picks logged before the game stay on the card as tickets once it starts.
+    shown = tuple((e.get("espn_event_id") or e.get("event_id"), e.get("market"), e.get("side_label")) for e in card)
+    playing = [] if demo else V.in_play((p for p in ledger if not agent_ledger.is_trial(p)), datetime.now(timezone.utc), shown=shown)
+    on_card = len(card) + len(playing)
+    at_risk = sum(float(e["capper"].get("units") or 0) for e in card) + sum(float(p.get("risk_units") or 0) for p in playing)
     d = data.get("date")
     date_txt = (d.strftime("%A, %b ") + str(d.day)) if d else ""
     live = D.record(paper)
     won = float(live["net"])
     html(
         f'<header class="desk-head"><div>'
-        f'<div class="dh1" role="heading" aria-level="1">{len(card)} on the card<span>{esc(date_txt)}</span></div>'
+        f'<div class="dh1" role="heading" aria-level="1">{reel(on_card)} on the card<span class="dh-date">{esc(date_txt)}</span></div>'
         f'<p class="desk-sub">The agent looked at {len(cands)} prices across {int(data.get("games") or 0)} games, '
         f'took {len(card)} and passed on {len(passed)}.'
+        f'{(" " + str(len(playing)) + " in play now.") if playing else ""}'
         f'{(" " + str(new) + " newly recorded.") if new else ""}</p></div>'
         f'<dl class="desk-stats">'
-        f'<div><dt>paper record</dt><dd>{live["wins"]}-{live["losses"]}{("-" + str(live["pushes"])) if live["pushes"] else ""}</dd></div>'
-        f'<div><dt>units won</dt><dd class="{"good" if won > 0 else "bad" if won < 0 else ""}">{won:+.2f}</dd></div>'
-        f'<div><dt>units at risk today</dt><dd>{at_risk:g}</dd></div>'
-        f'<div><dt>one unit</dt><dd>{("$" + format(unit_dollars, ",.0f")) if unit_dollars > 0 else "not set"}</dd></div></dl></header>')
-    if card:
+        f'<div><dt>paper record</dt><dd>{reel(str(live["wins"]) + "-" + str(live["losses"]) + (("-" + str(live["pushes"])) if live["pushes"] else ""))}</dd></div>'
+        f'<div><dt>units won</dt><dd class="{"good" if won > 0 else "bad" if won < 0 else ""}">{reel(f"{won:+.2f}")}</dd></div>'
+        f'<div><dt>units at risk today</dt><dd>{reel(f"{at_risk:g}")}</dd></div>'
+        f'<div><dt>one unit</dt><dd>{reel(("$" + format(unit_dollars, ",.0f")) if unit_dollars > 0 else "not set")}</dd></div></dl></header>')
+    if on_card:
         money = f' &middot; ${at_risk * unit_dollars:,.2f}' if unit_dollars > 0 else ""
         html(f'<div class="slipbar" role="status"><span>On the card</span>'
-             f'<b>{len(card)} &middot; {at_risk:g}u{money}</b></div>')
+             f'<b>{on_card} &middot; {at_risk:g}u{money}</b></div>')
 
     left, right = st.columns(2, gap="medium")
     with left:
@@ -465,11 +553,14 @@ def render_desk(settings: dict):
     if _rs:
         html(f'<div class="hint{" err" if "PROBLEM" in _rs else ""}">{esc(_rs)}</div>')
 
-    tab_card, tab_passed, tab_record = st.tabs([f"Today's card ({len(card)})", f"Passed on ({len(passed)})", "Record"])
+    tab_card, tab_passed, tab_record = st.tabs([f"Today's card ({on_card})", f"Passed on ({len(passed)})", "Record"])
     with tab_card:
+        if playing:
+            # Its own fragment: the clock and score refresh without redrawing the page or re-reading odds.
+            draw_in_play(shown, unit_dollars, picks=playing)
         if card:
             html('<div class="tickets">' + "".join(ticket_html(e, unit_dollars, i + 1) for i, e in enumerate(card)) + "</div>")
-        else:
+        elif not playing:
             all_msgs = [m for m in (data.get("messages") or []) if "hint" in m]
             errs = "".join(m for m in all_msgs if "hint err" in m)
             msgs = "".join(m for m in all_msgs if "hint err" not in m)

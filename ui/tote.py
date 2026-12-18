@@ -151,6 +151,8 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .bd-line.watch .bd-sub .bad, .bd-line.watch .bd-sub .muted{ color:var(--muted) !important; }
 .bd-fair{ display:none; }
 .bd-tickets{ display:grid; gap:16px; margin:6px 0 18px; }
+/* an edge with no stake behind it is a line, not a ticket: it takes the full row, never a ticket's column */
+.bd-tickets > .bd-line{ grid-column:1 / -1; }
 .ticket .bd-bar, .bd-fair .bd-bar{ display:flex; height:6px; background:var(--rule); margin:8px 0 5px; max-width:260px; }
 .bd-bar i{ display:block; background:var(--muted-dim); } .bd-bar u{ display:block; background:var(--good); }
 .bd-nums{ font-size:12.5px; color:var(--muted); display:flex; gap:14px; }
@@ -166,7 +168,7 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .desk-head{ padding:6px 0 0; border-bottom:0; margin-bottom:0; align-items:flex-end; }
 .desk-eyebrow{ display:none; }
 .desk-head .dh1{ font-family:var(--f-display); font-weight:800; font-size:54px; line-height:.92; letter-spacing:.01em; text-transform:uppercase; }
-.desk-head .dh1 span{ font-family:var(--f-body); font-size:15px; text-transform:none; font-weight:500; color:var(--muted); }
+.desk-head .dh1 .dh-date{ font-family:var(--f-body); font-size:15px; text-transform:none; font-weight:500; color:var(--muted); }
 .desk-sub{ font-size:15px; color:var(--ink-dim); }
 .desk-stats{ gap:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); width:100%; margin-top:16px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
 .desk-stats div{ padding:12px 16px; border-right:1px solid var(--rule); min-width:0; display:flex; flex-direction:column-reverse; }
@@ -257,7 +259,7 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
     top:auto !important; bottom:calc(3px + env(safe-area-inset-bottom)) !important; left:4px !important; right:auto !important;
     min-width:44px !important; width:44px !important; min-height:44px !important; padding:0 !important; border-radius:var(--r-md) !important;
   }
-  .desk-head .dh1{ font-size:44px; } .desk-head .dh1 span{ display:block; margin:8px 0 0; }
+  .desk-head .dh1{ font-size:44px; } .desk-head .dh1 .dh-date{ display:block; margin:8px 0 0; }
   .desk-stats{ grid-template-columns:repeat(2,minmax(0,1fr)); }
   .desk-stats div:nth-child(2n){ border-right:0; }
   .desk-stats div:nth-child(n+3){ border-top:1px solid var(--rule); }
@@ -271,11 +273,27 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
   .bd-px{ font-size:36px; } .bd-odds, .ps-odds{ min-width:0; padding:10px 12px; }
   .bd-pick{ font-size:24px; }
 }
+/* ---------- in-play tickets ----------
+   A pick logged before the game keeps its ticket once the game starts. The
+   strip under the matchup is board material on the paper: clock, score, and
+   whether the pick is ahead. */
+.tk-livehead{ font-size:14px; font-weight:700; color:var(--ink); margin:16px 0 0; display:flex; align-items:center; gap:8px; }
+.tk-livehead::before{ content:""; width:8px; height:8px; border-radius:50%; background:var(--live); }
+.tk-livehead span{ color:var(--muted); font-weight:500; }
+.tk-liveset{ margin-bottom:6px; }
+.tk-now{ margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:7px 10px; background:var(--paper-ink); color:#E8EDF5; border-radius:var(--r-sm); font-size:13px; line-height:1.2; }
+.tk-now b{ font-weight:600; }
+.tk-lamp{ flex:none; width:8px; height:8px; border-radius:50%; background:#FF6B5E; }
+.tk-score{ font-family:var(--f-display); font-weight:800; font-size:21px; line-height:1; letter-spacing:.01em; color:#FFB84D; }
+.tk-stand{ margin-left:auto; font-style:normal; font-weight:700; font-size:12.5px; padding:3px 8px; border-radius:3px; background:#3A4658; color:#E8EDF5; }
+.is-ahead .tk-stand{ background:#5BD68F; color:#06200F; } .is-behind .tk-stand{ background:#FF7A6E; color:#2A0906; }
+.ph-final .tk-lamp, .ph-wait .tk-lamp, .ph-open .tk-lamp{ background:#7F93B0; }
+
 /* ---------- motion ----------
    Only where it tells you something: a press was heard, a reason opened,
    the card changed. Board lines never animate in: the Board redraws every
    30 seconds and the numbers on it are being read. */
-:root{ --ease-out:cubic-bezier(0.23, 1, 0.32, 1); }
+:root{ --ease-out:cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out:cubic-bezier(0.77, 0, 0.175, 1); }
 /* press feedback */
 .st-key-nav_page [data-testid="stButtonGroup"] button,
 .stButton>button, .stDownloadButton>button{ transition:color .12s ease, box-shadow .12s ease, transform .12s var(--ease-out); }
@@ -296,12 +314,46 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 @keyframes toteRise{ from{ opacity:0; translate:0 100%; } }
 @keyframes toteFade{ from{ opacity:0; } }
 
+/* the board comes to life: these play once when the Desk is drawn. The
+   resting state of each is its final state, so nothing depends on them. */
+/* digits roll up to their number (markup from ui/motion.py). When a score
+   changes in place, the same strip slides from the old digit to the new. */
+.rn-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.rn-vis{ user-select:none; }
+.reel{ display:inline-block; height:1em; line-height:1; overflow:hidden; vertical-align:top; text-align:center; }
+.dh1 .reel{ margin-block:-.04em; }
+.reel > span{ display:block; transition:transform .6s var(--ease-in-out); animation:toteRoll .7s var(--ease-in-out) both; }
+@keyframes toteRoll{ from{ transform:translateY(0); } }
+/* the amber rule draws across; the four numbers settle in order */
+.topbar-rule{ transform-origin:left; animation:toteDraw .5s var(--ease-out) both; }
+@keyframes toteDraw{ from{ transform:scaleX(0); } }
+.desk-stats > div{ animation:toteSettle .26s var(--ease-out) both; }
+.desk-stats > div:nth-child(2){ animation-delay:.04s; } .desk-stats > div:nth-child(3){ animation-delay:.08s; }
+.desk-stats > div:nth-child(4){ animation-delay:.12s; }
+@keyframes toteSettle{ from{ opacity:0; transform:translateY(6px); } }
+/* price, then stake, are stamped on each ticket just after it is dealt */
+.tickets > .ticket .tk-px, .tickets > .ticket .tk-st{ animation:toteStamp .22s var(--ease-out) both; animation-delay:calc(var(--dealt, .24s) + var(--after, 0s)); }
+.tickets > .ticket .tk-st{ --after:.1s; }
+.tickets > .ticket:nth-child(2){ --dealt:.28s; } .tickets > .ticket:nth-child(3){ --dealt:.32s; }
+.tickets > .ticket:nth-child(4){ --dealt:.36s; } .tickets > .ticket:nth-child(n+5){ --dealt:.4s; }
+@keyframes toteStamp{ from{ opacity:0; transform:scale(1.18); } }
+/* the marker on the luck ruler lands on its value */
+.rl-mark{ animation:toteLand .5s var(--ease-out) .15s both; }
+@keyframes toteLand{ from{ opacity:0; transform:translateX(-24px); } }
+/* in play: the lamp rings while the game is on, and ahead / behind changes colour, not place */
+.ph-live .tk-lamp, .tk-livehead::before{ animation:toteRing 1.8s ease-out infinite; }
+@keyframes toteRing{ 0%{ box-shadow:0 0 0 0 rgba(255,107,94,.65); } 70%{ box-shadow:0 0 0 7px rgba(255,107,94,0); } 100%{ box-shadow:0 0 0 0 rgba(255,107,94,0); } }
+.tk-stand{ transition:background-color .3s ease, color .3s ease; }
+
 @media (prefers-reduced-motion: reduce){
   .ticket .tk-why[open] > :not(summary), .tickets > .ticket, .slipbar{ animation-name:toteFade; animation-delay:0s; }
   .stButton>button, .stDownloadButton>button, .bd-line{ transition:none; }
   .st-key-nav_page [data-testid="stButtonGroup"] button:active, .stButton>button:active, .stDownloadButton>button:active{ transform:none; }
   .edge-loader-sk{ animation:none; }
   .st-key-nav_page [data-testid="stButtonGroup"] button{ transition:none; }
+  .reel > span, .topbar-rule, .ph-live .tk-lamp, .tk-livehead::before{ animation:none; transition:none; }
+  .desk-stats > div, .tickets > .ticket .tk-px, .tickets > .ticket .tk-st, .rl-mark{ animation-name:toteFade; animation-delay:0s; }
+  .tk-stand{ transition:none; }
 }
 </style>
 """

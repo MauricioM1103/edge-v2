@@ -3190,6 +3190,14 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
     if _filter_spec and _filtered_n:
         html(f'<div class="hint">{_filtered_n} positive-edge row{"s" if _filtered_n != 1 else ""} did not pass this filter '
              f'and {"are" if _filtered_n != 1 else "is"} shown as watch rows with no stake.</div>')
+    # A pick logged to the ledger keeps its ticket once its game starts: started
+    # games are no longer priced, so without this it just left the Board.
+    try:
+        from ui import desk as _desk
+        _desk.draw_in_play(tuple((e.get("espn_event_id") or e.get("event_id"), e.get("market"), e.get("side_label"))
+                                 for e in top if _is_pos(e)), unit_dollars, source="board")
+    except Exception as _ex:   # the Board still draws if the scoreboard or ledger cannot be read
+        print(f"[edge] in-play tickets not drawn: {_ex}", flush=True)
     html(f'<div class="bd">{_render_rows(top, watch_total=_watch_total)}</div>')
     # Spec §7: the one-click "Log pick" expander is gone. The agent auto-logs
     # every actionable pick on every scan via picks_store.auto_log_agent_edges
