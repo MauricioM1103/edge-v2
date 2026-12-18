@@ -454,10 +454,11 @@ function tags(t){                                         // inside a wing: who 
     const top=o.y-(o.a.kind==="droid"?52:o.a.kind==="commander"?76:70)-up, n=o.a.name.toUpperCase(); g.font="600 6px Consolas, monospace";
     const w=g.measureText(n).width+6; g.fillStyle="#07080aee"; g.fillRect(o.x-w/2,top,w,9); g.strokeStyle=(WING[o.a.wing]||{}).color||"#98a1b0"; g.lineWidth=.5; g.strokeRect(o.x-w/2,top,w,9);
     g.fillStyle="#e3e7ee"; g.fillText(n,o.x,top+6.5); });
-  const say=here.filter(o => o.a.last && o.a.shown!=="silent"), o=say[(RM?0:Math.floor(t/6))%Math.max(1,say.length)];
+  const vw=W/CAM.z, vh=H/CAM.z, seen=o => o.x>CAM.x+12 && o.x<CAM.x+vw-12 && o.y>CAM.y+40 && o.y<CAM.y+vh;      // only an agent who is in the picture speaks
+  const say=here.filter(o => o.a.last && o.a.shown!=="silent" && seen(o)), o=say[(RM?0:Math.floor(t/6))%Math.max(1,say.length)];
   if(o){ const words=String(o.a.last).split(" "), lines=[""]; words.forEach(w => { if((lines[lines.length-1]+" "+w).length>30 && lines.length<3) lines.push(w); else lines[lines.length-1]=(lines[lines.length-1]+" "+w).trim(); });
     if(lines[2] && lines[2].length>30) lines[2]=lines[2].slice(0,29)+"…";
-    g.font="5.5px Segoe UI, sans-serif"; const bw=104, bh=8+lines.length*7, bx=Math.max(CAM.x+4,Math.min(CAM.x+W/CAM.z-bw-4,o.x-bw/2)), by=o.y-(o.a.kind==="commander"?92:86)-bh;
+    g.font="5.5px Segoe UI, sans-serif"; const bw=104, bh=8+lines.length*7, bx=Math.max(CAM.x+4,Math.min(CAM.x+W/CAM.z-bw-4,o.x-bw/2)), by=Math.max(CAM.y+3,o.y-(o.a.kind==="commander"?92:86)-bh);
     g.fillStyle="#0b0d11f2"; g.fillRect(bx,by,bw,bh); g.strokeStyle="#f2a93b"; g.lineWidth=.6; g.strokeRect(bx,by,bw,bh); g.fillStyle="#f2a93b"; g.fillRect(o.x-1,by+bh,2,4);
     g.fillStyle="#e3e7ee"; g.textAlign="left"; lines.forEach((l,i) => g.fillText(l,bx+5,by+9+i*7)); }
   g.textAlign="left";
