@@ -1,0 +1,282 @@
+[
+ {
+  "id": "build",
+  "name": "Build and test",
+  "items": [
+   {
+    "name": "Superpowers",
+    "what": "Planning, test-first and review workflow skills",
+    "status": "ready"
+   },
+   {
+    "name": "gstack",
+    "what": "Development workflow skill pack",
+    "status": "ready"
+   },
+   {
+    "name": "graphify",
+    "what": "Draws a map of how the code connects",
+    "status": "ready"
+   },
+   {
+    "name": "GitHub CLI",
+    "what": "Repos, pull requests and releases from the terminal",
+    "status": "ready"
+   },
+   {
+    "name": "Vercel",
+    "what": "Hosts websites and preview links",
+    "status": "needs account"
+   },
+   {
+    "name": "Playwright",
+    "what": "Drives a real browser for tests",
+    "status": "ready"
+   },
+   {
+    "name": "Codex",
+    "what": "A second model to review code",
+    "status": "ready"
+   },
+   {
+    "name": "Claude HUD",
+    "what": "Status line for Claude Code sessions",
+    "status": "ready"
+   },
+   {
+    "name": "Context7",
+    "what": "Current library documentation",
+    "status": "ready"
+   },
+   {
+    "name": "Sentry",
+    "what": "Tracks errors in a live app",
+    "status": "needs account"
+   }
+  ]
+ },
+ {
+  "id": "design",
+  "name": "Design and animate",
+  "items": [
+   {
+    "name": "Figma",
+    "what": "Design files and components",
+    "status": "needs account"
+   },
+   {
+    "name": "UI UX Pro Max",
+    "what": "Layout, type and colour guidance",
+    "status": "ready"
+   },
+   {
+    "name": "Impeccable",
+    "what": "Design critique and polish",
+    "status": "ready"
+   },
+   {
+    "name": "taste-skill",
+    "what": "Art direction for web pages",
+    "status": "ready"
+   },
+   {
+    "name": "emil-design-eng",
+    "what": "Interaction and motion detail",
+    "status": "ready"
+   },
+   {
+    "name": "HyperFrames",
+    "what": "HTML scenes rendered to video",
+    "status": "ready"
+   },
+   {
+    "name": "Remotion",
+    "what": "Video built from React components",
+    "status": "ready"
+   },
+   {
+    "name": "FFmpeg",
+    "what": "Cuts, joins and converts video",
+    "status": "ready"
+   },
+   {
+    "name": "Higgsfield",
+    "what": "Generated video clips",
+    "status": "needs account"
+   },
+   {
+    "name": "axe-core",
+    "what": "Automated accessibility checks",
+    "status": "ready"
+   }
+  ]
+ },
+ {
+  "id": "grow",
+  "name": "Research and grow",
+  "items": [
+   {
+    "name": "Perplexity",
+    "what": "Web research with sources",
+    "status": "needs account"
+   },
+   {
+    "name": "Claude in Chrome",
+    "what": "Works in your own Chrome browser",
+    "status": "ready"
+   },
+   {
+    "name": "Firecrawl",
+    "what": "Turns websites into clean text",
+    "status": "needs account"
+   },
+   {
+    "name": "Apify",
+    "what": "Collects structured data from websites",
+    "status": "needs account"
+   },
+   {
+    "name": "last30days",
+    "what": "What changed on a topic this month",
+    "status": "ready"
+   },
+   {
+    "name": "Google Gemini",
+    "what": "A model that can watch video",
+    "status": "needs account"
+   },
+   {
+    "name": "humanizer",
+    "what": "Rewrites stiff machine-sounding text",
+    "status": "ready"
+   },
+   {
+    "name": "Metricool",
+    "what": "Schedules and measures social posts",
+    "status": "needs account"
+   },
+   {
+    "name": "Apollo",
+    "what": "Business contact search",
+    "status": "needs account"
+   },
+   {
+    "name": "Windsor.ai",
+    "what": "Joins marketing data sources",
+    "status": "needs account"
+   }
+  ]
+ },
+ {
+  "id": "make",
+  "name": "Create and produce",
+  "items": [
+   {
+    "name": "GPT Image",
+    "what": "Generated images",
+    "status": "needs account"
+   },
+   {
+    "name": "Nano Banana",
+    "what": "Photo edits from written instructions",
+    "status": "needs account"
+   },
+   {
+    "name": "ElevenLabs",
+    "what": "Generated voiceover",
+    "status": "needs account"
+   },
+   {
+    "name": "Puppeteer",
+    "what": "Screenshots and graphics from HTML",
+    "status": "ready"
+   },
+   {
+    "name": "Google Drive",
+    "what": "File storage",
+    "status": "needs account"
+   },
+   {
+    "name": "Granola",
+    "what": "Meeting notes",
+    "status": "needs account"
+   },
+   {
+    "name": "Whisper",
+    "what": "Speech to text",
+    "status": "not installed"
+   },
+   {
+    "name": "Python",
+    "what": "Data cleaning, charts and reports",
+    "status": "ready"
+   },
+   {
+    "name": "Canva",
+    "what": "Templates and social graphics",
+    "status": "needs account"
+   },
+   {
+    "name": "Gamma",
+    "what": "Generated slide decks",
+    "status": "needs account"
+   }
+  ]
+ },
+ {
+  "id": "run",
+  "name": "Operate and automate",
+  "items": [
+   {
+    "name": "Notion",
+    "what": "Plans, notes and procedures",
+    "status": "needs account"
+   },
+   {
+    "name": "Gmail",
+    "what": "Email",
+    "status": "needs account"
+   },
+   {
+    "name": "Google Calendar",
+    "what": "Calendar",
+    "status": "needs account"
+   },
+   {
+    "name": "Slack",
+    "what": "Team chat",
+    "status": "needs account"
+   },
+   {
+    "name": "Zapier",
+    "what": "Connects apps and runs actions",
+    "status": "needs account"
+   },
+   {
+    "name": "caveman",
+    "what": "Shortens replies to save output",
+    "status": "ready"
+   },
+   {
+    "name": "find-skills",
+    "what": "Finds skills for a task",
+    "status": "ready"
+   },
+   {
+    "name": "Node.js",
+    "what": "Runs JavaScript tools and scripts",
+    "status": "ready"
+   },
+   {
+    "name": "Ollama",
+    "what": "Runs open models on this machine",
+    "status": "not installed"
+   },
+   {
+    "name": "n8n",
+    "what": "Self-hosted automation flows",
+    "status": "not installed"
+   }
+  ]
+ }
+]

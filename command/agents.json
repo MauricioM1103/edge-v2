@@ -1,0 +1,46 @@
+{
+  "wings": [
+    {"id": "bridge", "name": "The Bridge", "color": "#e5383b"},
+    {"id": "strategy", "name": "Strategy Bay", "color": "#7fb4ff"},
+    {"id": "backtest", "name": "Backtest Pit", "color": "#b48cff"},
+    {"id": "research", "name": "Research Archives", "color": "#57c9c0"},
+    {"id": "market", "name": "Market Watch", "color": "#f2a93b"},
+    {"id": "risk", "name": "Risk Chamber", "color": "#ff6b6b"},
+    {"id": "journal", "name": "Journal Vault", "color": "#a9b3c1"}
+  ],
+  "agents": [
+    {"id": "marshal", "name": "Marshal Drace", "role": "Supreme Commander", "wing": "bridge", "kind": "commander", "reports_to": "boss", "gap_hours": 24,
+     "duty": "Reads every wing's report, escalates failures and puts final decisions in front of the Boss."},
+    {"id": "orion", "name": "Orion Watch Protocol", "role": "Watch officer", "wing": "bridge", "kind": "drone", "reports_to": "marshal", "gap_hours": 24,
+     "duty": "Flags any agent that has gone silent past its allowed gap or drifted off its brief."},
+    {"id": "bolt", "name": "Bolt", "role": "Weekly improvement officer", "wing": "bridge", "kind": "droid", "reports_to": "marshal", "gap_hours": 168,
+     "duty": "Once a week reads every mistake across the wings and proposes exactly one fix per problem."},
+    {"id": "vector", "name": "Vector", "role": "Approach designer", "wing": "strategy", "kind": "officer", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Designs new ways of quoting and writes each as an idea with what would prove it wrong."},
+    {"id": "codex", "name": "Codex", "role": "Playbook keeper", "wing": "strategy", "kind": "officer", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Keeps the strategy and model notes accurate against the code."},
+    {"id": "anvil", "name": "Anvil", "role": "Replay engineer", "wing": "backtest", "kind": "tech", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Runs the replays on saved Kalshi quotes and trades and files the run."},
+    {"id": "gauge", "name": "Gauge", "role": "Fill and queue auditor", "wing": "backtest", "kind": "tech", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Checks every result against strict fills and the recorded order books."},
+    {"id": "cipher", "name": "Cipher", "role": "Edge analyst", "wing": "research", "kind": "intel", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Mines past data for patterns and writes each as one question with what would settle it."},
+    {"id": "relic", "name": "Relic", "role": "Archivist", "wing": "research", "kind": "officer", "reports_to": "marshal", "gap_hours": 168,
+     "duty": "Keeps what earlier versions and the reference bot taught, and what was discarded and why."},
+    {"id": "sentry", "name": "Sentry", "role": "Market scanner", "wing": "market", "kind": "fleet", "reports_to": "marshal", "gap_hours": 24,
+     "duty": "Scans open Kalshi game markets and records their order books. Places no orders."},
+    {"id": "spotter", "name": "Spotter", "role": "Opportunity spotter", "wing": "market", "kind": "fleet", "reports_to": "marshal", "gap_hours": 24,
+     "duty": "Flags the moments a game's two asks add to 102 or more."},
+    {"id": "warden", "name": "Warden", "role": "Inventory and drawdown", "wing": "risk", "kind": "intel", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Lists every approach whose worst run-down is larger than what it made."},
+    {"id": "toll", "name": "Toll", "role": "Fee auditor", "wing": "risk", "kind": "intel", "reports_to": "marshal", "gap_hours": 72,
+     "duty": "Tracks what fees take from each approach."},
+    {"id": "ledger", "name": "Ledger", "role": "Daily log keeper", "wing": "journal", "kind": "officer", "reports_to": "marshal", "gap_hours": 48,
+     "duty": "Writes the daily report: what was seen, what was done and why."},
+    {"id": "echo", "name": "Echo", "role": "Lessons officer", "wing": "journal", "kind": "officer", "reports_to": "marshal", "gap_hours": 168,
+     "duty": "Pulls the one lesson out of each day's log."}
+  ],
+  "clearance": {
+    "Sell both sides (pair)": "paper trial"
+  }
+}
