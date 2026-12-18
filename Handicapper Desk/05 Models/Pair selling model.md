@@ -14,7 +14,7 @@ A two-outcome game has two Kalshi markets, one per team. Exactly one of them pay
 profit per matched pair = a + b - 100 - two maker fees      (a, b in cents)
 ```
 
-- Quote only while the two best asks add to `min_sum` or more (102 is the setting that works; 101 is thinner, 100 loses).
+- Quote at the best ask in each market, and only while the two asks add to `min_sum` or more (102 is the setting that works; 101 is thinner, 100 loses).
 - Never let one side run more than `max_imb` contracts ahead of the other.
 - At the start, buy back the unmatched side (taker fee) or keep it to the result.
 - Soccer is excluded: a draw pays neither side, so the two markets are not a pair.

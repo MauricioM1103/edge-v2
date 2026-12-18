@@ -16,6 +16,7 @@ width      w  = max((dg * sigma^2 * tau + (2 / dg) * ln(1 + dg / k)) * (1 + 2 * 
 centre     r  = s - q * skew * s - q * dg * sigma^2 * tau
 ```
 
+- Here `q` is the position in contracts, as the bot counts it; the other models count lots.
 - `ratio` is the position as a share of the cap, from -1 to 1. Risk aversion and width both grow as the cap gets close.
 - The side that would add to the position is pushed away by `w * |ratio| * 3`; the other side is pulled in, never tighter than half the minimum spread.
 - A bid is only ever posted below the middle and an ask above it.

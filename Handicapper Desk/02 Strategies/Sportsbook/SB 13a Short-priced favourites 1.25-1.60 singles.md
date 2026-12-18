@@ -19,7 +19,7 @@ second_half: -10.2
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Short-priced favourites 1.25-1.60, singles

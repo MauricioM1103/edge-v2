@@ -20,6 +20,7 @@ The fields and tags the live tables depend on. Change a name here and in `tools/
 | `model` | 05 Models | hand |
 | `journal` | 06 Journal | hand |
 | `results` | 07 Results | script |
+| `drawing` | 04 Research/Drawings | hand, in Excalidraw |
 | `meta`, `agent` | _Meta | hand |
 
 ## family
@@ -48,21 +49,21 @@ On an insight: `open`, `partly-answered`, `settled`. With `confidence`: `low`, `
 | `model` | market-making strategy | the note in 05 Models, written as a quoted link |
 | `run` | strategy | the name of the note in 03 Backtests |
 | `source` | insight | the note the question came from |
-| `best` | backtest | the name of the leading strategy |
+| `best` | backtest | the leading approach, as plain text (a note name for market making, the approach's description for sportsbook) |
 
 Every strategy, run and model also ends with a link back to [[Dashboard]].
 
 ## Numbers on a strategy
 
-Market making: `net_units` (queue model), `net_units_strict`, `net_units_generous`, `fee_units`, `cents_per_100`, `fill_rate`, `win_rate`, `max_drawdown`, `avg_inventory`, `turnover`, `sharpe`, `games`, `earlier_half_units`, `rank`. Meanings are in [[Queue position and fills]] and [[Kalshi fees]].
+Market making: `net_units` (queue model), `net_units_strict`, `net_units_generous`, `fee_units`, `cents_per_100`, `fill_rate`, `win_rate`, `max_drawdown`, `avg_inventory`, `turnover`, `sharpe`, `games`, `earlier_half_units`, `rank`, plus `as_form` (the one-line description) and `extends_reference_repo`. Meanings are in [[Queue position and fills]] and [[Kalshi fees]].
 
-Sportsbook: `net_units`, `flat_units`, `roi`, `win_rate`, `bets`, `avg_odds`, `max_drawdown`, `luck_low`, `luck_high`, `months_up`, `first_half`, `second_half`, `holds_both_halves`, `ranked`, `rank`.
+Sportsbook: `net_units`, `flat_units`, `roi`, `win_rate`, `bets`, `avg_odds`, `max_drawdown`, `luck_low`, `luck_high`, `sharpe`, `months_up`, `first_half`, `second_half`, `holds_both_halves`, `ranked`, `rank`.
 
 One unit is $15 everywhere.
 
 ## Tags
 
-Kept few. Kind: `strategy`, `backtest`, `research`, `insight`, `model`, `journal`, `results`, `desk`, `meta`, `agent`. Family: `market-making`, `sportsbook`. Topic, only where it helps a search: `reference-repo`, `fees`, `fills`, `queue`, `sharp-price`, `seasons`, `findings`, `limitations`, `recommendation`, `risk`.
+Kept few. Kind: `strategy`, `backtest`, `research`, `insight`, `model`, `journal`, `results`, `desk`, `meta`, `agent`. Family: `market-making`, `sportsbook`. Topic, only where it helps a search: `reference-repo`, `fees`, `fills`, `queue`, `sharp-price`, `seasons`, `findings`, `limitations`, `recommendation`, `risk`, `method`, `past-versions`, and on desk and meta notes `dashboard`, `focus`, `brief`, `guide`, `taxonomy`, `maintenance`; `excalidraw` on drawings.
 
 Names: a note's name is its title in plain words. No two notes share a name, because links go by name.
 

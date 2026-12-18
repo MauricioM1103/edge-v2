@@ -42,7 +42,7 @@ if __name__ == "__main__":
         for m in r["monthly"]:
             run += m if isinstance(m, (int, float)) else m.get("net", 0.0)
             cum.append(round(run, 1))
-        body = ["---"] + [f"{k}: {json.dumps(v)}" for k, v in fm.items()] + ["tags: [sportsbook, backtest]", "---", "",
+        body = ["---"] + [f"{k}: {json.dumps(v)}" for k, v in fm.items()] + ["tags: [strategy, sportsbook]", "---", "",
                 f"# {r['name']}", "", f"Bets come from: {r['universe']}.", "",
                 f"- Net {r['net']:+.1f} units on {r['bets']} bets ({r['roi']:+.1f}%), flat-stake {r['flat_net']:+.1f}.",
                 f"- Luck range {r['boot_p05']:+.1f} to {r['boot_p95']:+.1f} units.",

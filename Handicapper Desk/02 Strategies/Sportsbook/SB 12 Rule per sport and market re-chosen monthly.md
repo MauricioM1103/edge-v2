@@ -19,7 +19,7 @@ second_half: 12.7
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Rule per sport and market, re-chosen monthly

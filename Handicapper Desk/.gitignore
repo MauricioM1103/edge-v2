@@ -1,2 +1,17 @@
-.obsidian/
+# Obsidian settings are tracked so the desk works on a fresh copy.
+# Left out: window layout, the plugins' own program files (Obsidian downloads
+# them again from the list in community-plugins.json), caches and backups.
 .trash/
+.obsidian/workspace*.json
+.obsidian/plugins/*/main.js
+.obsidian/plugins/*/styles.css
+.obsidian/plugins/*/*.bak
+.obsidian/plugins/*/*.sh
+.obsidian/plugins/*/cache/
+.obsidian/plugins/*/ui-state.json
+.obsidian/plugins/*/data.backup.json
+
+# Journalit is a trade journal: its account settings and anything it writes
+# are personal and stay on this PC.
+.obsidian/plugins/journalit/data.json
+06 Journal/Journalit/

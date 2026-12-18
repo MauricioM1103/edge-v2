@@ -19,7 +19,7 @@ second_half: -6.2
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Win model, simple (logistic, refitted monthly)

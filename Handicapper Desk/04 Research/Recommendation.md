@@ -18,6 +18,6 @@ What would make it wrong:
 
 Before any real order: keep `tools/mm_depth.py` recording for two weeks that include NFL and NCAAF game days, then run `tools/mm_depth_pair.py` again.
 
-Not recommended yet: [[One-sided value maker]]. It topped the later half and lost on the earlier one; over all 386 matched games its range runs from -16 to +35 units.
+Not recommended yet: [[One-sided value maker]]. It topped the later half and lost on the earlier one; over all 386 matched games its range runs from -14.8 to +37.4 units.
 
 The app does not place orders. Everything here is a replay.

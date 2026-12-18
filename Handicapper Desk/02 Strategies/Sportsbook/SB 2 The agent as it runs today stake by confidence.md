@@ -19,7 +19,7 @@ second_half: 13.2
 status: "not-proven"
 holds_both_halves: true
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # The agent as it runs today, stake by confidence

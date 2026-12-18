@@ -15,7 +15,7 @@ There is no earlier market-making data: the app has only ever read Kalshi prices
 
 Carried forward:
 
-- **The sharp fair price.** Used by [[One-sided value maker]] and [[Quote around the sharp fair price]]. Centring quotes on it lost (-2.1 units). Buying only the cheap side gave +9.0 over all matched games, with a range from -16 to +35.
-- **The gap size does not help.** Units by minimum gap to the sharp price: 1c: +9.0; 2c: -3.8; 3c: -1.8; 5c: -2.8. Bigger "edges" were not better, the same pattern the two-year set showed for sportsbook prices.
+- **The sharp fair price.** Used by [[One-sided value maker]] and [[Quote around the sharp fair price]]. Centring quotes on it lost (-2.1 units). Buying only the cheap side gave +11.1 over all matched games (+19.9 on the later half, -8.7 on the earlier), with a range from -14.8 to +37.4.
+- **The gap size does not help.** Units by minimum gap to the sharp price, from the first run (estimated start times; not recomputed with the real ones): 1c: +9.0; 2c: -3.8; 3c: -1.8; 5c: -2.8. Bigger "edges" were not better, the same pattern the two-year set showed for sportsbook prices.
 
 Discarded: per-sport rule picking from the past (it lost on the two-year set and there is not enough Kalshi history to try it here).

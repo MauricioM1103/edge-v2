@@ -21,7 +21,7 @@ Three assumptions for the joined case, reported side by side on every strategy n
 | queue model | we wait behind 3,000 contracts and keep our place | `net_units` |
 | generous | every trade at our price reaches us | `net_units_generous` |
 
-The ranking uses the queue model. A result is only believed when it also holds under strict fills.
+The ranking uses the queue model. Strict is the worst case. A row that is positive only under the queue model, like the pair method, rests on the queue being as short as assumed.
 
 The 3,000 is an assumption. One evening of recorded order books gave a median of about 400 contracts for college basketball, 2,200 for the NBA and 5,600 for the NHL at the moments the pair method quotes, and nothing for the NFL or college football. That gap is the desk's main open question: [[Queue depth on football game days]].
 

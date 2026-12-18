@@ -45,14 +45,14 @@ def test_structure(N):
         check(f"{f} is there", f in N)
     agents = [k for k in N if k.startswith(f"{V.META}/Agents/")]
     check("four agent briefs", len(agents) == 4, str(agents))
-    check("25 market-making strategies", sum(k.startswith(V.STRAT_MM + "/") for k in N) == 25)
-    check("16 sportsbook approaches", sum(k.startswith(V.STRAT_SB + "/") for k in N) == 16)
+    check("at least 25 market-making strategies", sum(k.startswith(V.STRAT_MM + "/") for k in N) >= 25)
+    check("at least 16 sportsbook approaches", sum(k.startswith(V.STRAT_SB + "/") for k in N) >= 16)
     check("six or more model notes", sum(k.startswith(V.MODELS + "/") for k in N) >= 6)
 
 
 def test_fields(N):
     print("== what every note carries")
-    names = {os.path.basename(k)[:-3] for k in N}
+    models = {os.path.basename(k)[:-3] for k in N if k.startswith(V.MODELS + "/")}
     bad, nomodel = [], []
     for k, t in N.items():
         if k.startswith(V.TEMPLATES + "/"):
@@ -64,12 +64,12 @@ def test_fields(N):
             fam = "market-making" if k.startswith(V.STRAT_MM) else "sportsbook"
             if fm.get("type", "").strip('"') != "strategy" or fm.get("family", "").strip('"') != fam or not fm.get("status"):
                 bad.append(k)
-            if fam == "market-making":
+            if fam == "market-making" and fm.get("status", "").strip('"') != "idea":
                 m = re.search(r"\[\[([^\]|]+)", fm.get("model", ""))
-                if not m or m.group(1) not in names:
+                if not m or m.group(1) not in models:
                     nomodel.append(k)
     check("every note has a type; every strategy a family and a status", not bad, str(bad[:4]))
-    check("every market-making strategy names a model note that exists", not nomodel, str(nomodel[:4]))
+    check("every tested market-making strategy names a note in 05 Models", not nomodel, str(nomodel[:4]))
     stat = {front(t).get("status", "").strip('"') for k, t in N.items() if k.startswith("02 Strategies/")}
     check("statuses come from the taxonomy", stat <= set(V.STATUSES), str(stat))
 

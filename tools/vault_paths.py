@@ -27,8 +27,9 @@ _MODELS = (("classic", "Classic Avellaneda-Stoikov model"), ("binary", "Binary-a
 
 
 def model_for(description: str) -> str:
+    """Name of the model note, or "" when the description is not recognised (the vault test then flags the strategy)."""
     low = (description or "").lower()
-    return next((note for word, note in _MODELS if word in low), "Simplified inventory model")
+    return next((note for word, note in _MODELS if word in low), "")
 
 
 def path(*parts: str) -> str:

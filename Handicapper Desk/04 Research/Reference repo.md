@@ -22,4 +22,4 @@ What was carried into the backtest (formulas re-implemented, no code copied):
 
 What it lacks: a backtester, a fee model, any notion of a game starting, and the second market of the same game.
 
-Result with its shipped settings (gamma 0.2, k 150, sigma 0.10, minimum spread 3c): -1.0 unit pre-game, -5.0 when it quotes through the game.
+Result with its shipped settings (gamma 0.2, k 150, sigma 0.10, minimum spread 3c): -1.17 units pre-game, -6.50 when it quotes through the game (later half, queue model, real start times).

@@ -14,7 +14,7 @@ Script-written notes (strategies, runs, rankings) are left out; they change on e
 ```dataview
 TABLE WITHOUT ID file.link AS "note", type, dateformat(file.mtime, "ccc d LLL, HH:mm") AS "changed"
 FROM "01 Desk" OR "04 Research" OR "05 Models" OR "06 Journal" OR "08 Archive"
-WHERE file.mtime >= date(today) - dur(3 days)
+WHERE file.mtime >= date(today) - dur(3 days) AND file.name != "Dashboard"
 SORT file.mtime DESC
 LIMIT 15
 ```

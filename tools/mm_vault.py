@@ -82,7 +82,7 @@ if __name__ == "__main__":
         m, s, g = r[C], r["strict"], r["generous"]
         has = bool(m.get("markets"))
         fm = {"type": "strategy", "family": "market-making", "rank": i, "status": r.get("status", "tested"), "as_form": r["family"],
-              "model": f"[[{V.model_for(r['family'])}]]",
+              "model": f"[[{V.model_for(r['family'])}]]" if V.model_for(r['family']) else "",
               "extends_reference_repo": bool(r.get("repo")),
               "net_units": m.get("units", 0.0), "net_units_strict": s.get("units", 0.0),
               "net_units_generous": g.get("units", 0.0), "fee_units": m.get("fee_units", 0.0),
@@ -111,7 +111,7 @@ if __name__ == "__main__":
                 body += [chart("line", [f'"{d[5:]}"' for d in days], {"cumulative units": cum}, "Equity curve (queue model)"), ""]
         else:
             body += ["No games qualified on the later half.", ""]
-        body += ["## Links", "", f"- Model: [[{V.model_for(r['family'])}]]", f"- Run: [[{run_id}]]", "- [[Dashboard]]"]
+        body += ["## Links", ""] + ([f"- Model: [[{V.model_for(r['family'])}]]"] if V.model_for(r['family']) else []) + [f"- Run: [[{run_id}]]", "- [[Dashboard]]"]
         write(f"{V.STRAT_MM}/{slug(r['name'])}.md", "\n".join(body))
 
     # ---------------- the run

@@ -19,7 +19,7 @@ second_half: -12.9
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Price beats the sharp line, flat

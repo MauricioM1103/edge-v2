@@ -19,7 +19,7 @@ second_half: 5.6
 status: "not-proven"
 holds_both_halves: true
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Same bets as 3, quarter-Kelly, 5u cap, bankroll tracked

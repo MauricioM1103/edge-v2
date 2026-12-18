@@ -22,11 +22,13 @@ flowchart LR
   S -. retired .-> A[08 Archive]
 ```
 
+The same map as a drawing you can edit: [[Desk map.excalidraw]]. New drawings go in 04 Research/Drawings.
+
 | place | what is in it | who writes it |
 |---|---|---|
 | 01 Desk | [[Dashboard]], [[Active Focus]], [[Daily Brief]] | Dashboard by script; the other two by hand |
-| 02 Strategies | One note per approach, with its numbers | script |
-| 03 Backtests | One note per run | script |
+| 02 Strategies | One note per approach, with its numbers | script; by hand for a new idea |
+| 03 Backtests | One note per run | script; by hand from the Backtest Run template for a run of your own |
 | 04 Research | [[Findings]], [[Recommendation]], [[Limitations]], and one note per open question in Notes | hand |
 | 05 Models | The formulas the strategies rest on | hand |
 | 06 Journal | One note per day | hand |
@@ -38,7 +40,7 @@ flowchart LR
 ## A day at the desk
 
 1. Open [[Daily Brief]]. It shows what changed and the last lessons.
-2. Open [[Dashboard]] for the rankings. Read the strict column before believing a row.
+2. Open [[Dashboard]] for the rankings. Read the strict column next to every row.
 3. Work from [[Active Focus]].
 4. Before closing, write the day's journal entry.
 
@@ -49,7 +51,7 @@ Open the command palette (Ctrl+P), type QuickAdd, and pick one: New strategy, Ne
 ## Three rules
 
 1. **Do not edit a script-written note by hand.** The next run overwrites it. [[Maintenance]] lists which notes those are.
-2. **A number is only believed when it holds on both halves of the data and under strict fills.** The top row of any ranking is partly luck.
+2. **A number is only believed when it holds on both halves of the data and its luck range stays above zero.** The top row of any ranking is partly luck. The strict column is the worst case: when it is negative, the result leans on the queue assumption.
 3. **Nothing is deleted.** A dead idea moves to 08 Archive with `status: retired` and a line saying why.
 
 ## For an AI agent

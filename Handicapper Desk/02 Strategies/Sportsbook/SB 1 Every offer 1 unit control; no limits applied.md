@@ -19,7 +19,7 @@ second_half: -328.2
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Every offer, 1 unit (control; no limits applied)

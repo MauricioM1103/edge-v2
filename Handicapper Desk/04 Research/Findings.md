@@ -20,7 +20,7 @@ From [[2026-12-17 later-half comparison]]: 487 Kalshi game markets, 10 October t
 
 - **One market, both sides quoted** (reference bot, simplified, binary, and every variant of them): between -3 and 0 units. A quote wide enough to clear the fee is rarely filled; a quote at the best price earns the spread and pays it back in fees. The classic formula is worse, -11.4 corrected and -15.8 as pasted: its fitted spread sits at the best price and it pays 19 units of fees.
 - **Joining the best bid and ask with no model:** -9.7 units, 49 units of fees on 138,000 contracts.
-- **Quoting during the game:** among the worst rows, -6.5 and -20.4 units.
+- **Quoting during the game:** among the worst rows, -6.5 and -20.3 units.
 - **Selling both sides of one game:** +4.0 units on the later half, +5.0 on the earlier half, +8.9 over all 470 paired games. See [[Sell both sides pair]].
 - **Buying only where Kalshi is cheaper than the sharp book:** +19.9 on the later half, -8.7 on the earlier half. See [[One-sided value maker]].
 

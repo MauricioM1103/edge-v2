@@ -23,7 +23,7 @@ half-width h = spread / 2 + widen * |q|
 - `tau` is the share of the pre-game window left, 1 at the first quote and 0 at the start.
 - `terminal` is the extra lean per lot at the end, `widen` the half-width added per lot held.
 
-What the replay showed: -0.77 units corrected, -1.08 as pasted. The extra pressure does not rescue a method that cannot clear the fee. See [[Findings]].
+What the replay showed: -0.77 units corrected, -1.08 as pasted. The corrected row also ran with a pause after jumps, wider quotes near 0 and 1, and a cap of 30 contracts, so its number is not the formula alone. The extra pressure does not rescue a method that cannot clear the fee. See [[Findings]].
 
 ## Strategies that use it
 

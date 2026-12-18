@@ -19,7 +19,7 @@ second_half: -2.4
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Version-1 carry-over (only v1 picks logged before the month)

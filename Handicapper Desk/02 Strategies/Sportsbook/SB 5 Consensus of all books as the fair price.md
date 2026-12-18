@@ -19,7 +19,7 @@ second_half: -7.1
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Consensus of all books as the fair price

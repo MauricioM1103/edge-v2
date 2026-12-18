@@ -19,7 +19,7 @@ second_half: -16.9
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Lagging book (one price well above the others' middle)

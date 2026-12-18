@@ -11,7 +11,7 @@ tags: [model, market-making]
 Uses the sharp book's no-vig price for the same game as the fair value. The price is only used from the moment it was actually read, never earlier.
 
 - **Value-centred:** the centre is a blend of Kalshi's middle and the fair price (`fair_w`), then the simplified rules apply. See [[Quote around the sharp fair price]].
-- **One-sided:** a quote goes up only on the side where Kalshi sits at least `one_sided` cents away from the fair price, and what is bought is held. See [[One-sided value maker]].
+- **One-sided:** a quote goes up only on the side where Kalshi sits at least `one_sided` cents away from the fair price, at the best bid or ask rather than at a price of its own, and the position is held to the result. It sells only what it already holds. See [[One-sided value maker]].
 
 What the replay showed: centring on the fair price lost. Buying only the cheap side made +19.86 units on the later half and lost 8.7 on the earlier half, so it is not proven. Bigger gaps to the fair price were not better. See [[Findings]] and [[Past versions]].
 

@@ -19,7 +19,7 @@ second_half: 13.3
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Exchange agrees (rates the side above the sharp book)

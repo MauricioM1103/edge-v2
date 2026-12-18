@@ -19,7 +19,7 @@ second_half: -88.8
 status: "not-proven"
 holds_both_halves: false
 run: "Sportsbook comparison"
-tags: [sportsbook, backtest]
+tags: [strategy, sportsbook]
 ---
 
 # Win model, trees (sklearn gradient boosting, refitted monthly)
