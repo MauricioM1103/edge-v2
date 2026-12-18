@@ -328,20 +328,20 @@ def main():
     # Top bar: brand, page tabs, live clock. Pages used to live in a sidebar
     # radio; tabs in the top bar keep every page one click away and leave
     # the sidebar for filters and settings only.
-    pages = ["Desk", "Board", "Results", "Analysis", "Tools", "Ledger",
+    pages = ["Command", "Desk", "Board", "Results", "Analysis", "Tools", "Ledger",
              "Performance", "Calibration", "Backtest", "Settings"]
     tb1, tb2, tb3 = st.columns([1.1, 6.2, 1.7], vertical_alignment="center")
     with tb1:
         st.markdown(top_bar_brand_html(), unsafe_allow_html=True)
     with tb2:
         picked = st.segmented_control(
-            "Page", options=pages, default="Desk", key="nav_page",
+            "Page", options=pages, default="Command", key="nav_page",
             selection_mode="single", label_visibility="collapsed",
         )
     with tb3:
         st.markdown(top_bar_clock_html(), unsafe_allow_html=True)
     # Clicking the active tab deselects it; keep showing the last page then.
-    page = picked or st.session_state.get("_nav_last") or "Desk"
+    page = picked or st.session_state.get("_nav_last") or "Command"
     st.session_state["_nav_last"] = page
     st.markdown('<div class="topbar-rule"></div>', unsafe_allow_html=True)
 
@@ -358,7 +358,10 @@ def main():
     st.session_state["_nav_drawn"] = page
     try:
         with st.container():
-            if page == "Desk":
+            if page == "Command":
+                from ui.command import render_command
+                render_command(settings)
+            elif page == "Desk":
                 from ui.desk import render_desk
                 render_desk(settings)
             elif page == "Board":

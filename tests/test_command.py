@@ -90,7 +90,29 @@ def test_arsenal():
     check("no file: an empty arsenal, no crash", C.arsenal([]) == [] and C.build({}, [], {})["addons"] == [])
 
 
+def test_desk():
+    print("== the card and Board for the hologram")
+    picks = [
+        {"pick_date": "2026-12-16", "status": "win", "risk_units": 1.0, "price_decimal": 2.5, "projected_prob": .5, "implied_prob": .4, "selection": "Old win", "sport": "nba", "start_utc": "2026-12-16T23:00:00Z"},
+        {"pick_date": "2026-12-16", "status": "loss", "risk_units": 0.5, "price_decimal": 1.9, "projected_prob": .5, "implied_prob": .5, "selection": "Old loss", "sport": "nhl", "start_utc": "2026-12-16T23:00:00Z"},
+        {"pick_date": "2026-12-17", "status": "open", "risk_units": 0.25, "price_decimal": 2.0, "projected_prob": .53, "implied_prob": .5, "selection": "Started", "sport": "nba", "start_utc": "2026-12-17T20:00:00Z"},
+        {"pick_date": "2026-12-17", "status": "open", "risk_units": 0.75, "price_american": -200, "projected_prob": .7, "implied_prob": .6667, "selection": "Later", "sport": "nfl", "start_utc": "2026-12-18T02:00:00Z"}]
+    tickets = [{"selection": "Kept", "sport": "nba", "price_american": 150.0, "risk_units": 0.3, "start_utc": "2026-12-18T02:00:00Z", "status": "open"}]
+    d = C.desk(picks, tickets, "2026-12-17T21:00:00Z")
+    check("the card is the newest pick date only", [c["label"] for c in d["card"]] == ["Started", "Later"], str([c["label"] for c in d["card"]]))
+    check("a started open pick is in play, a later one is not", [c["in_play"] for c in d["card"]] == [True, False])
+    check("American odds become decimal", d["card"][1]["price"] == 1.5 and d["board"][0]["price"] == 2.5)
+    check("edge is projected minus implied, in points", d["card"][0]["edge"] == 3.0)
+    check("record counts settled picks only", (d["record"]["w"], d["record"]["l"]) == (1, 1))
+    check("units won: a win pays price minus one, a loss costs the stake", d["record"]["units"] == 1.0, str(d["record"]["units"]))
+    check("units risked on settled picks", d["record"]["risked"] == 1.5)
+    check("open risk is today's unsettled stakes", d["at_risk"] == 1.0)
+    check("no files: an empty desk, no crash", C.desk([], [], "2026-12-17T21:00:00Z") == {"date": "", "card": [], "board": [], "record": {"w": 0, "l": 0, "units": 0.0, "risked": 0.0}, "at_risk": 0.0})
+    check("a pick with no price or stake does not crash", C.desk([{"pick_date": "2026-12-17", "status": "open"}], [{}], "2026-12-17T21:00:00Z")["card"][0]["price"] == 0.0)
+
+
 if __name__ == "__main__":
+    test_desk()
     test_arsenal()
     test_roster()
     test_status()

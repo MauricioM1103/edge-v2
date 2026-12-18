@@ -1500,6 +1500,10 @@ def render_dashboard(settings: dict, collect: bool = False):
     from datetime import date, timedelta
     from zoneinfo import ZoneInfo
     central_today = datetime.now(ZoneInfo("America/Chicago")).date()
+    # A date chosen after the picker is drawn (the next-day and Today buttons, the late-night jump) is
+    # applied here on the following run: Streamlit refuses to change a widget's value once it is on the page.
+    if "_dash_date_next" in st.session_state:
+        st.session_state["dash_date"] = st.session_state.pop("_dash_date_next")
     with st.sidebar:
         st.markdown("#### Board date")
         dc1, dc2, dc3 = st.columns([1, 2, 1])
@@ -1518,11 +1522,11 @@ def render_dashboard(settings: dict, collect: bool = False):
         with dc3:
             if st.button("→", key="sb_next_date", use_container_width=True):
                 cur = st.session_state.get("dash_date") or central_today
-                st.session_state["dash_date"] = cur + timedelta(days=1)
+                st.session_state["_dash_date_next"] = cur + timedelta(days=1)
                 st.rerun()
         if picked_date != central_today:
             if st.button("Today", key="go_today_sb", use_container_width=True):
-                st.session_state["dash_date"] = central_today
+                st.session_state["_dash_date_next"] = central_today
                 st.rerun()
 
     is_today = picked_date == central_today
@@ -1727,7 +1731,7 @@ def render_dashboard(settings: dict, collect: bool = False):
         and picked_date + timedelta(days=1) <= central_today + timedelta(days=30)
     ):
         st.session_state["_auto_advanced_from"] = central_today
-        st.session_state["dash_date"] = central_today + timedelta(days=1)
+        st.session_state["_dash_date_next"] = central_today + timedelta(days=1)
         st.toast(
             f"Tonight's slate is final — jumping to tomorrow ({(central_today + timedelta(days=1)).strftime('%a %b %d')}) early.",
         )

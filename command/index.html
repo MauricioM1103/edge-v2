@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Imperial Edge Command</title>
 <style>
-  :root{--bg:#06070a;--panel:#101217;--panel2:#161920;--line:#2a2f3a;--steel:#98a1b0;--text:#e3e7ee;--red:#ff4d4f;--amber:#f2a93b;--green:#5fd08f;--dim:#6a7280}
+  :root{--holo:#6fe3ff;--bg:#06070a;--panel:#101217;--panel2:#161920;--line:#2a2f3a;--steel:#98a1b0;--text:#e3e7ee;--red:#ff4d4f;--amber:#f2a93b;--green:#5fd08f;--dim:#6a7280}
   *{box-sizing:border-box}
   html{color-scheme:dark}
   html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
@@ -53,26 +53,55 @@
   .s-ready{color:var(--green);border-color:var(--green)} .s-not{color:var(--steel);border-color:var(--dim)} .s-acct{color:var(--amber);border-color:#7a5a1e}
   .note{color:var(--steel);font-size:12px;margin:8px 0 0}
   .toggle{all:unset;cursor:pointer;font:600 11px Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--steel);border:1px solid var(--line);padding:6px 10px;margin-left:auto}
+  .toggle+.toggle{margin-left:0} .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .toggle:focus-visible{outline:2px solid var(--amber)} .toggle[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
   @keyframes arrive{from{opacity:0;transform:translateY(8px)}}
   .stage,aside>section{animation:arrive .32s cubic-bezier(.2,0,0,1) both}
   aside>section:nth-child(1){animation-delay:.08s} aside>section:nth-child(2){animation-delay:.14s}
   aside>section:nth-child(3){animation-delay:.2s} aside>section:nth-child(4){animation-delay:.26s} aside>section:nth-child(5){animation-delay:.32s}
+  /* inside the betting app: the map, then the card as bridge readouts and slates */
+  #deck{display:none}
+  .embed header h1,.embed header p,.embed aside{display:none}
+  .embed header{border:0;padding:8px 18px 0;justify-content:flex-end}
+  .embed .wrap{grid-template-columns:1fr;max-width:1180px;padding-bottom:14px}
+  .embed #deck{display:block;background:none;border:0;padding:0}
+  .read{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+  .ro{background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--holo);padding:10px 12px;min-width:0}
+  .ro small{display:block;font:600 12px Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--steel)}
+  .ro b{display:block;font:600 30px Consolas,monospace;line-height:1.15;color:var(--holo)} .ro b.g{color:var(--green)} .ro b.r{color:var(--red)}
+  .ro svg{display:block;width:100%;height:26px;margin-top:6px}
+  .slates{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+  .slate{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;background:linear-gradient(#6fe3ff0d,#6fe3ff03),var(--panel);border:1px solid #6fe3ff55;padding:12px 14px;position:relative}
+  .slate.live{border-color:var(--amber);background:linear-gradient(#f2a93b14,#f2a93b03),var(--panel)}
+  .slate svg.col{width:44px;height:74px;display:block}
+  .slate h3{margin:0;font:600 16px "Segoe UI",system-ui,sans-serif;color:var(--text);overflow-wrap:anywhere}
+  .slate p{margin:2px 0 8px;color:var(--steel);font-size:13px}
+  .slate .px{font:600 30px Consolas,monospace;color:var(--holo);text-align:right;line-height:1} .slate.live .px{color:var(--amber)}
+  .slate .st{font:13px Consolas,monospace;color:var(--steel);text-align:right;margin-top:4px}
+  .meter{height:4px;background:#6fe3ff33;position:relative} .meter i{position:absolute;top:0;bottom:0;background:var(--green)} .meter i.neg{background:var(--red)}
+  .meter::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--steel)}
+  .lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-right:6px;animation:lamp 1.4s ease-in-out infinite}
+  @keyframes lamp{50%{opacity:.25}}
+  .none{border:1px dashed var(--line);padding:18px;color:var(--steel);text-align:center}
+  @media (max-width:700px){.read{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media (max-width:1020px){.wrap{grid-template-columns:1fr;padding:10px}}
-  @media (prefers-reduced-motion:reduce){.card{transition:none} .stage,aside>section{animation:none}}
+  @media (prefers-reduced-motion:reduce){.card{transition:none} .stage,aside>section{animation:none} .lamp{animation:none}}
 </style>
 </head>
 <body>
 <header>
   <h1>Imperial Edge Command</h1>
   <p id="sub">Market-making research station. A replay desk: nothing here places an order.</p>
+  <button class="toggle" id="holo" aria-pressed="false">Hologram</button>
   <button class="toggle" id="motion" aria-pressed="true">Motion on</button>
 </header>
 <div class="wrap">
   <div class="stage" id="stage">
     <canvas id="c" width="960" height="640" role="img" aria-label="Map of the station: the Bridge at the centre, six wings around it, agents at their posts. The same information is in the roster list."></canvas>
     <div class="card" id="card" aria-hidden="true"></div>
+    <p class="sr" id="deskalt"></p>
   </div>
+  <section id="deck" aria-label="Today's card"></section>
   <aside>
     <section aria-label="Station status">
       <h2>The Bridge</h2>
@@ -86,6 +115,7 @@
       <p class="note">An entry is written when a piece of work is finished under an agent's brief. Agents do not run on their own.</p></section>
   </aside>
 </div>
+<script src="desk.js"></script>
 <script src="data.js"></script>
 <script>
 "use strict";
@@ -200,6 +230,7 @@ function scene(t){
   for(let i=0;i<3;i++){ g.beginPath(); g.ellipse(BR.x,BR.y-6-i*9,24-i*6,9-i*2,0,0,7); g.stroke(); }
   g.beginPath(); g.moveTo(BR.x,BR.y+6); g.lineTo(BR.x,BR.y-34); g.stroke();
   if(!RM){ const a=t*.5; g.strokeStyle="rgba(255,77,79,.22)"; g.lineWidth=2; g.beginPath(); g.moveTo(BR.x,BR.y+8); g.lineTo(BR.x+98*Math.cos(a),BR.y+8+98*Math.sin(a)); g.stroke(); }
+  orbit(t);
   g.fillStyle="#07080a"; g.fillRect(BR.x-52,BR.y-102,104,15); g.fillStyle="#ff4d4f"; g.textAlign="center"; g.fillText("00 THE BRIDGE",BR.x,BR.y-91); g.textAlign="left";
 }
 
@@ -302,11 +333,78 @@ function beam(t){                                           // a report on its w
     g.fillStyle=`rgba(242,169,59,${RM?.9:1-p*.6})`; g.fillRect(BR.x-3,Math.round(y)-3,6,6); }
   g.strokeStyle="#f2a93b"; g.lineWidth=2; g.strokeRect(ROOMS.view.x+4.5,ROOMS.view.y+4.5,ROOMS.view.w-9,ROOMS.view.h-9);
 }
+// ---- the hologram: today's card and the kept Board tickets, projected over the Bridge table
+const DK = window.DESK || null, HC = "111,227,255";
+let HOLO = 0, HHOV = -1, HPOS = [];                       // 0 closed, 1 the card, 2 the Board
+const SCOL = {win:"95,208,143", loss:"255,77,79"};
+const tcol = c => SCOL[c.status] || (c.in_play ? "242,169,59" : HC);
+function glyph(x,y,sp,s){ g.strokeStyle=`rgba(${HC},.9)`; g.lineWidth=2; g.beginPath();
+  if(sp==="nhl"){ g.moveTo(x-6*s,y-8*s); g.lineTo(x+1*s,y+5*s); g.lineTo(x+8*s,y+5*s); }
+  else if(sp==="nfl"||sp==="ncaaf"){ g.ellipse(x,y,9*s,5*s,-.5,0,7); }
+  else { g.arc(x,y,7*s,0,7); g.moveTo(x-7*s,y); g.lineTo(x+7*s,y); }
+  g.stroke(); }
+function orbit(t){                                        // small columns circling the table while the hologram is closed
+  if(!DK || !DK.card.length || HOLO) return;
+  const n=Math.min(DK.card.length,10);
+  for(let i=0;i<n;i++){ const c=DK.card[i], a=(RM?0:t*.5)+i*6.283/n, x=BR.x+46*Math.cos(a), y=BR.y-20+12*Math.sin(a), h=6+Math.min(18,c.units*11);
+    g.fillStyle=`rgba(${tcol(c)},${Math.sin(a)<0?.4:.95})`; g.fillRect(Math.round(x)-3,Math.round(y-h),6,h); }
+}
+function gauge(t){                                        // the paper record: an arc that fills toward units won or lost
+  const r=DK.record, cx=480, cy=176, R=78, f=r.risked ? Math.max(-1,Math.min(1,r.units/r.risked)) : 0;
+  g.lineWidth=10; g.strokeStyle=`rgba(${HC},.22)`; g.beginPath(); g.arc(cx,cy,R,Math.PI,2*Math.PI); g.stroke();
+  g.strokeStyle=`rgba(${f>=0?SCOL.win:SCOL.loss},.9)`; g.beginPath(); g.arc(cx,cy,R,1.5*Math.PI,1.5*Math.PI+f*.5*Math.PI,f<0); g.stroke();
+  g.lineWidth=2; g.strokeStyle=`rgb(${HC})`; g.beginPath(); g.moveTo(cx,cy-R-9); g.lineTo(cx,cy-R+9); g.stroke();
+  const n=r.w+r.l, pw=Math.min(9,Math.floor(150/Math.max(1,n))-2), x0=cx-(n*(pw+2))/2;
+  for(let i=0;i<n;i++){ g.fillStyle=`rgba(${i<r.w?SCOL.win:SCOL.loss},.9)`; g.fillRect(x0+i*(pw+2),cy+8,pw,pw); }
+  g.textAlign="center"; g.fillStyle=`rgb(${HC})`; g.font="600 24px Consolas, monospace"; g.fillText((r.units>=0?"+":"")+r.units.toFixed(2)+"u",cx,cy-22);
+  g.font="600 13px Consolas, monospace"; g.fillText(r.w+"-"+r.l,cx,cy-2); g.textAlign="left";
+}
+function hologram(t){
+  if(!HOLO) return;
+  const all=DK ? (HOLO===1?DK.card:DK.board) : [], items=all.slice(0,10), n=items.length;
+  g.fillStyle="rgba(2,3,6,.78)"; g.fillRect(0,0,W,H);
+  const gr=g.createLinearGradient(0,BR.y,0,60); gr.addColorStop(0,`rgba(${HC},.3)`); gr.addColorStop(1,`rgba(${HC},0)`);
+  g.fillStyle=gr; g.beginPath(); g.moveTo(BR.x-26,BR.y+6); g.lineTo(BR.x+26,BR.y+6); g.lineTo(830,64); g.lineTo(130,64); g.closePath(); g.fill();
+  g.globalAlpha=RM?1:.93+.07*Math.sin(t*9);
+  g.strokeStyle=`rgba(${HC},.2)`; g.lineWidth=1;                                        // the deck grid, in perspective
+  for(let i=0;i<=6;i++){ const y=262+i*i*5.2; g.beginPath(); g.moveTo(176-i*9,y); g.lineTo(784+i*9,y); g.stroke(); }
+  for(let i=0;i<=10;i++){ const x=176+i*60.8; g.beginPath(); g.moveTo(x,262); g.lineTo(480+(x-480)*1.18,449); g.stroke(); }
+  g.fillStyle=`rgb(${HC})`; g.font="600 12px Consolas, monospace";
+  g.fillText(HOLO===1 ? "THE CARD"+(DK && DK.date ? "  ·  "+DK.date : "") : "KEPT ON THE BOARD", 150, 86); g.textAlign="right"; g.fillText((n<all.length ? n+" OF "+all.length : n)+(all.length===1?" TICKET":" TICKETS"), 810, 86); g.textAlign="left";
+  if(DK) gauge(t);
+  HPOS=[];
+  if(!n){ g.textAlign="center"; g.fillText(DK ? "NOTHING HERE YET" : "NO CARD LOADED", 480, 330); g.textAlign="left"; }
+  const auto = RM ? 0 : Math.floor(t/2.5)%Math.max(1,n), hi = HHOV>=0 && HHOV<n ? HHOV : auto;
+  items.map((c,i) => { const u=(i+.5)/n, z=Math.sin(Math.PI*u); return {c,i,x:206+u*548,y:326+z*74+(RM?0:Math.sin(t*1.5+i)*3),s:.82+z*.34}; })
+    .sort((a,b) => a.y-b.y).forEach(o => { const {c,i,x,y,s}=o, col=tcol(c), w=46*s, on=i===hi, pulse=c.in_play && !RM ? .6+.4*Math.sin(t*5) : 1;
+      HPOS.push({i,x,y});
+      g.fillStyle=`rgba(${HC},${on?.34:.16})`; g.strokeStyle=`rgba(${HC},${on?1:.6})`; g.lineWidth=on?2:1;         // the slab
+      g.beginPath(); g.moveTo(x-w/2-6*s,y); g.lineTo(x+w/2-6*s,y); g.lineTo(x+w/2+6*s,y-13*s); g.lineTo(x-w/2+6*s,y-13*s); g.closePath(); g.fill(); g.stroke();
+      const cw=20*s, ch=(14+Math.min(1.6,c.units)*62)*s, top=y-7*s-ch, cg=g.createLinearGradient(0,top,0,y);          // the stake column
+      cg.addColorStop(0,`rgba(${col},${.75*pulse})`); cg.addColorStop(1,`rgba(${col},.12)`);
+      g.fillStyle=cg; g.fillRect(x-cw/2,top,cw,ch); g.strokeStyle=`rgba(${col},.95)`; g.lineWidth=1; g.strokeRect(x-cw/2+.5,top+.5,cw-1,ch-1);
+      g.fillStyle=`rgba(${col},${pulse})`; g.fillRect(x-cw/2,top-4*s,cw,3*s);
+      glyph(x,top-18*s,c.sport,s);
+      const e=Math.max(-6,Math.min(6,c.edge))/6*w/2;                                                              // the edge: right of centre is in your favour
+      g.fillStyle=`rgba(${HC},.3)`; g.fillRect(x-w/2,y+6,w,3); g.fillStyle=`rgba(${e>=0?SCOL.win:SCOL.loss},.95)`; g.fillRect(e>=0?x:x+e,y+6,Math.abs(e),3);
+      g.fillStyle=`rgba(${HC},${on?1:.75})`; g.font=`600 ${on?14:12}px Consolas, monospace`; g.textAlign="center"; g.fillText(c.price ? c.price.toFixed(2) : "—",x,y+24); g.textAlign="left"; });
+  if(n){ const c=items[hi]; g.textAlign="center"; g.fillStyle=`rgb(${HC})`; g.font="600 14px Consolas, monospace";                      // one caption, for the lit ticket
+    g.fillText(`${c.label.toUpperCase().slice(0,44)}  ·  ${c.units}u  ·  ${c.in_play?"IN PLAY":c.status.toUpperCase()}`,480,478); g.textAlign="left"; }
+  g.globalAlpha=1; g.fillStyle="rgba(2,3,6,.16)"; for(let y=64;y<490;y+=4) g.fillRect(130,y,700,1);
+  g.fillStyle=`rgba(${HC},.7)`; g.font="12px Consolas, monospace"; g.textAlign="center"; g.fillText("click to switch between the card and the Board  ·  Esc to close",480,506); g.textAlign="left";
+}
+function rooms(t){                                        // the same numbers on the wing floors
+  if(!DK) return;
+  const m=ROOMS.market, k=ROOMS.risk;
+  DK.board.slice(0,9).forEach((c,i) => { const h=Math.min(34,c.price*9)*(RM?1:.85+.15*Math.sin(t*2+i)); g.fillStyle=`rgba(${HC},.55)`; g.fillRect(m.x+150+i*13,m.y+170-h,9,h); });
+  const f=Math.min(1,DK.at_risk/10); g.lineWidth=5; g.strokeStyle="rgba(242,169,59,.25)"; g.beginPath(); g.arc(k.x+232,k.y+146,17,0,7); g.stroke();
+  g.strokeStyle="#f2a93b"; g.beginPath(); g.arc(k.x+232,k.y+146,17,-Math.PI/2,-Math.PI/2+f*6.283); g.stroke();
+}
 let last=0, started=false;
 function frame(ms){
   const t=ms/1000, dt=Math.min(.5,t-last||0); last=t;
   if(!RM) step(dt,t);
-  scene(t); beam(t); figures(t);
+  scene(t); rooms(t); beam(t); figures(t); hologram(t);
   if(picked) place(picked);
   if(!RM) requestAnimationFrame(frame); else started=false;
 }
@@ -329,13 +427,49 @@ function show(o){
 }
 function at(ev){ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*W/r.width, y=(ev.clientY-r.top)*H/r.height;
   return A.filter(o => Math.abs(o.x-x)<17 && y>o.y-60 && y<o.y+8).sort((p,q) => q.y-p.y)[0] || null; }
-cv.addEventListener("click", ev => show(at(ev)));
-cv.addEventListener("mousemove", ev => { const h=at(ev); if(h!==hover){ hover=h; cv.style.cursor=h?"pointer":"crosshair"; if(RM) kick(); } });
+function pos(ev){ const r=cv.getBoundingClientRect(); return {x:(ev.clientX-r.left)*W/r.width, y:(ev.clientY-r.top)*H/r.height}; }
+function holo(v){ HOLO=v; HHOV=-1; if(v) show(null); $("holo").setAttribute("aria-pressed",String(!!v)); cv.style.cursor=v?"pointer":"crosshair"; if(RM) kick(); }
+cv.addEventListener("click", ev => { const p=pos(ev);
+  if(HOLO){ holo(p.x>130 && p.x<830 && p.y>60 && p.y<516 ? (HOLO===1?2:1) : 0); return; }
+  const o=at(ev); if(!o && Math.abs(p.x-BR.x)<46 && Math.abs(p.y-(BR.y-8))<42){ holo(1); return; }
+  show(o); });
+$("holo").addEventListener("click", () => holo(HOLO ? 0 : 1));
+cv.addEventListener("mousemove", ev => { if(HOLO){ const p=pos(ev), near=HPOS.filter(q => Math.abs(q.x-p.x)<30 && p.y>q.y-140 && p.y<q.y+40).sort((a,b) => Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0], v=near?near.i:-1; if(v!==HHOV){ HHOV=v; if(RM) kick(); } return; }
+  const h=at(ev); if(h!==hover){ hover=h; cv.style.cursor=h?"pointer":"crosshair"; if(RM) kick(); } });
 $("roster").addEventListener("click", ev => { const b=ev.target.closest("button"); if(!b) return; const o=A.find(z => z.a.id===b.dataset.id); show(picked===o?null:o); });
-document.addEventListener("keydown", ev => { if(ev.key==="Escape") show(null); });
+document.addEventListener("keydown", ev => { if(ev.key==="Escape"){ if(HOLO) holo(0); else show(null); } });
 $("motion").addEventListener("click", () => { RM=!RM; $("motion").setAttribute("aria-pressed",String(!RM)); $("motion").textContent=RM?"Motion off":"Motion on"; kick(); });
 if(RM){ $("motion").setAttribute("aria-pressed","false"); $("motion").textContent="Motion off"; }
 addEventListener("resize", () => { if(picked) place(picked); });
+$("deskalt").textContent = DK ? `The card for ${DK.date || "no date"}: ${DK.card.length} tickets, ${DK.card.filter(c => c.in_play).length} in play, ${DK.at_risk} units at risk. Paper record ${DK.record.w}-${DK.record.l}, ${DK.record.units>=0?"+":""}${DK.record.units} units. ${DK.board.length} tickets kept on the Board.` : "No card loaded on this machine.";
+// ---- inside the betting app: the same card under the map, as readouts and slates
+const SPORT = {nhl:'<path d="M9 5l9 19h11" />', nfl:'<ellipse cx="18" cy="15" rx="12" ry="7" transform="rotate(-25 18 15)"/>', ncaaf:'<ellipse cx="18" cy="15" rx="12" ry="7" transform="rotate(-25 18 15)"/>'};
+function slate(c, top){
+  const h=Math.max(8,Math.round(46*c.units/top)), col=c.in_play?"#f2a93b":"#6fe3ff", e=Math.max(-6,Math.min(6,c.edge||0))/6*50;
+  const money=DK.unit ? " · $"+Math.round(c.units*DK.unit) : "", sub=[c.game,c.book].filter(Boolean).map(esc).join(" · ");
+  return `<article class="slate${c.in_play?" live":""}">
+    <svg class="col" viewBox="0 0 36 74" aria-hidden="true"><g fill="none" stroke="${col}" stroke-width="2">${SPORT[c.sport]||'<circle cx="18" cy="15" r="9"/><path d="M9 15h18"/>'}</g>
+      <rect x="9" y="${72-h}" width="18" height="${h}" fill="${col}" fill-opacity=".35" stroke="${col}"/><rect x="9" y="${68-h}" width="18" height="3" fill="${col}"/></svg>
+    <div><h3>${esc(c.label)}</h3><p>${c.in_play?'<span class="lamp"></span>In play · ':""}${sub}</p>
+      <div class="meter" title="Edge ${c.edge>0?"+":""}${c.edge} points"><i class="${e<0?"neg":""}" style="left:${e<0?50+e:50}%;width:${Math.abs(e)}%"></i></div></div>
+    <div><div class="px">${c.price?c.price.toFixed(2):"—"}</div><div class="st">${c.units}u${money}</div></div></article>`;
+}
+function deck(){
+  const r=DK.record, n=r.w+r.l, f=r.risked ? Math.max(-1,Math.min(1,r.units/r.risked)) : 0, live=DK.card.filter(c => c.in_play).length;
+  const pips=(k,fn) => Array.from({length:Math.min(k,20)},(_,i) => `<rect x="${i*9}" y="8" width="7" height="12" fill="${fn(i)}"/>`).join("");
+  const top=Math.max(1,...DK.card.map(c => c.units));
+  $("deck").innerHTML=`<div class="read">
+    <div class="ro"><small>On the card</small><b>${DK.card.length}</b><svg viewBox="0 0 180 26" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${pips(DK.card.length,i => DK.card[i].in_play?"#f2a93b":"#6fe3ff")}</svg></div>
+    <div class="ro"><small>Paper record</small><b>${r.w}-${r.l}</b><svg viewBox="0 0 180 26" preserveAspectRatio="xMinYMid meet" aria-hidden="true">${pips(n,i => i<r.w?"#5fd08f":"#ff4d4f")}</svg></div>
+    <div class="ro"><small>Units won</small><b class="${r.units>0?"g":r.units<0?"r":""}">${r.units>=0?"+":""}${r.units.toFixed(2)}</b><svg viewBox="0 0 180 26" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="11" width="180" height="4" fill="#6fe3ff33"/><rect x="${f<0?90+f*90:90}" y="11" width="${Math.abs(f)*90}" height="4" fill="${f<0?"#ff4d4f":"#5fd08f"}"/><rect x="89" y="5" width="2" height="16" fill="#98a1b0"/></svg></div>
+    <div class="ro"><small>Units at risk</small><b>${DK.at_risk}</b><svg viewBox="0 0 180 26" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="11" width="180" height="4" fill="#f2a93b33"/><rect x="0" y="11" width="${Math.min(1,DK.at_risk/10)*180}" height="4" fill="#f2a93b"/></svg></div></div>
+    ${DK.card.length ? `<div class="slates">${DK.card.map(c => slate(c,top)).join("")}</div>` : '<div class="none">No picks on the card right now. A day with no picks is the rule working, not a fault.</div>'}`;
+  $("deskalt").textContent=`${DK.date}: ${DK.card.length} on the card, ${live} in play.`;
+}
+if(window.EMBED && DK){
+  document.body.classList.add("embed"); deck();
+  try { const fe=window.frameElement; if(fe){ const box=fe.parentElement, fit=() => { const h=Math.ceil(document.body.getBoundingClientRect().height)+"px"; fe.style.height=h; if(box && box.getAttribute("data-testid")==="stElementContainer") ["height","min-height","max-height","flex-basis"].forEach(k => box.style.setProperty(k,h,"important")); }; new ResizeObserver(fit).observe(document.body); fit(); } } catch(e) {}
+}
 panel(); kick();
 </script>
 </body>

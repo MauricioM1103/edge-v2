@@ -7,6 +7,8 @@ The page is static. It reads three things, joined here:
   command/addons.json   the add-on arsenal: tool, what it is, whether it is on this machine (kept by hand)
   command/log.json      one entry per finished piece of work under an agent's brief
   .odds_cache/kalshi_mm_results.json   the market-making ranking (from tools/mm_run.py)
+It also writes command/desk.js (today's card, kept Board tickets, paper record) for the Bridge
+hologram. That file holds real picks, so .gitignore keeps it out of the repository.
 
 An agent's status and last action are those of its newest log entry. Nothing here runs an
 agent, places an order or calls a paid service.
@@ -76,6 +78,38 @@ def arsenal(addons: list) -> list:
     return out
 
 
+def _decimal(p: dict) -> float:
+    """A pick's price as decimal odds; 0.0 when it has none."""
+    d = p.get("price_decimal")
+    if d:
+        return round(float(d), 2)
+    a = p.get("price_american")
+    if not a:
+        return 0.0
+    a = float(a)
+    return round(1 + (a / 100 if a > 0 else 100 / -a), 2)
+
+
+def _ticket(p: dict, now: str) -> dict:
+    status = p.get("status") or "open"
+    return {"label": p.get("selection", ""), "sport": p.get("sport", ""), "price": _decimal(p), "units": round(float(p.get("risk_units") or 0), 2),
+            "edge": round((float(p.get("projected_prob") or 0) - float(p.get("implied_prob") or 0)) * 100, 1) if p.get("projected_prob") else 0.0,
+            "status": status, "in_play": status == "open" and bool(p.get("start_utc")) and p["start_utc"] <= now}
+
+
+def desk(picks: list, tickets: list, now: str) -> dict:
+    """Today's card, the kept Board tickets and the paper record, for the Bridge hologram. Stays on this machine."""
+    picks, tickets = picks or [], tickets or []
+    date = max((p.get("pick_date") or "" for p in picks), default="")
+    card = [_ticket(p, now) for p in picks if date and p.get("pick_date") == date]
+    w = [p for p in picks if p.get("status") == "win"]
+    lost = [p for p in picks if p.get("status") == "loss"]
+    units = sum(float(p.get("win_units") or float(p.get("risk_units") or 0) * (_decimal(p) - 1)) for p in w) - sum(float(p.get("risk_units") or 0) for p in lost)
+    return {"date": date, "card": card, "board": [_ticket(t, now) for t in tickets if (t.get("status") or "open") == "open"],
+            "record": {"w": len(w), "l": len(lost), "units": round(units, 2), "risked": round(sum(float(p.get("risk_units") or 0) for p in w + lost), 2)},
+            "at_risk": round(sum(c["units"] for c in card if c["status"] == "open"), 2)}
+
+
 def build(roster: dict, log: list, results: dict, addons: list = None) -> dict:
     agents = {a["id"]: a for a in roster.get("agents", [])}
     entries = sorted((e for e in log if e.get("agent") in agents and e.get("status") in STATUSES), key=lambda e: e["ts"])
@@ -96,5 +130,11 @@ if __name__ == "__main__":
     data = build(_load(os.path.join(HERE, "agents.json"), {}), _load(os.path.join(HERE, "log.json"), []), _load(RESULTS, {}), _load(os.path.join(HERE, "addons.json"), []))
     with open(os.path.join(HERE, "data.js"), "w", encoding="utf-8", newline="\n") as f:
         f.write("window.COMMAND = " + json.dumps(data, indent=1, ensure_ascii=False) + ";\n")
+    # The card and Board are real picks: they go to a separate file that git ignores, never into data.js.
+    d = desk(_load(os.path.join(ROOT, "agent_picks.json"), []), _load(os.path.join(ROOT, "board_tickets.json"), []),
+             dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    with open(os.path.join(HERE, "desk.js"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("window.DESK = " + json.dumps(d, indent=1, ensure_ascii=False) + ";\n")
+    print(f"command/desk.js written (local only): {len(d['card'])} on the card, {len(d['board'])} Board tickets")
     print(f"command/data.js written: {len(data['agents'])} agents, {len(data['log'])} log entries, {len(data['board'])} ranked approaches, "
           f"{sum(d['ready'] for d in data['addons'])} of {sum(len(d['items']) for d in data['addons'])} add-ons ready")

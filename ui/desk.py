@@ -500,7 +500,8 @@ def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus", eve
         html(log_html(trial))
 
 
-def render_desk(settings: dict):
+def desk_state(settings: dict) -> dict:
+    """Read the slate, record the card and grade finished games: everything the Desk and the Command page both show."""
     from ui.pages import render_dashboard
     demo = st.query_params.get("demo") == "1"
     if demo:
@@ -547,6 +548,17 @@ def render_desk(settings: dict):
     d = data.get("date")
     date_txt = (d.strftime("%A, %b ") + str(d.day)) if d else ""
     live = D.record(paper)
+    return {"data": data, "cands": cands, "card": card, "passed": passed, "new": new, "everything": everything, "paper": paper,
+            "backtest": backtest, "unit_dollars": unit_dollars, "shown": shown, "playing": playing, "on_card": on_card,
+            "at_risk": at_risk, "date_txt": date_txt, "live": live}
+
+
+def render_desk(settings: dict):
+    s = desk_state(settings)
+    data, cands, card, passed, new, everything, paper = (s[k] for k in ("data", "cands", "card", "passed", "new", "everything", "paper"))
+    backtest, unit_dollars, shown, playing, on_card = (s[k] for k in ("backtest", "unit_dollars", "shown", "playing", "on_card"))
+    at_risk, live = s["at_risk"], s["live"]
+    date_txt = s["date_txt"]
     won = float(live["net"])
     html(
         f'<header class="desk-head"><div>'

@@ -37,3 +37,5 @@ picks.before-restore-*.json
 
 # Obsidian settings backup taken before the vault was reorganised
 .vault_backup/
+# the station hologram's copy of today's card (real picks)
+command/desk.js
