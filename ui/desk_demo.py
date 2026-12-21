@@ -73,6 +73,7 @@ def demo_rows() -> List[dict]:
         e["book_implied"] = b["implied"]
         e["edge"] = fair - b["implied"]
         a = H.assess(b, splits=splits, form=form, reads=reads)
+        e["_demo_facts"] = (splits, form, reads)      # what the factory's example run reads for this row
         e["capper_note"], e["capper_short"] = a["note"], a["short"]
         e["capper"] = {k: a[k] for k in ("passes", "confidence", "reasons", "steps", "stopped_at", "checks_for",
                                           "checks_against", "reads", "read_lines", "form", "money")}

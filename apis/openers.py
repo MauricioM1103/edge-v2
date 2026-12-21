@@ -55,6 +55,22 @@ def note(event_id, market: str, side: str, fair: float, point=None, now: Optiona
     return {"fair": row["fair"], "point": row.get("point"), "age_h": age_h} if age_h >= MIN_AGE_H else None
 
 
+def peek(event_id, market: str, side: str, now: Optional[dt.datetime] = None, path: str = PATH) -> Optional[dict]:
+    """The opener for this line once it is old enough, without recording anything."""
+    if not event_id or not side:
+        return None
+    now = now or dt.datetime.now(dt.timezone.utc)
+    with _LOCK:
+        row = _table(path).get(f"{event_id}|{market}|{side}")
+    if row is None:
+        return None
+    try:
+        age_h = (now - dt.datetime.fromisoformat(row["ts"])).total_seconds() / 3600.0
+    except (KeyError, ValueError, TypeError):
+        return None
+    return {"fair": row["fair"], "point": row.get("point"), "age_h": age_h} if age_h >= MIN_AGE_H else None
+
+
 def flush(now: Optional[dt.datetime] = None, path: str = PATH) -> None:
     """Write new openers to disk and drop ones older than KEEP_DAYS. Call once per scan."""
     now = now or dt.datetime.now(dt.timezone.utc)

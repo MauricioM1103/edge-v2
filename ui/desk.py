@@ -511,6 +511,7 @@ def desk_state(settings: dict) -> dict:
         html('<div class="hint warn"><strong>Example slate.</strong> These games are made up to show the layout. '
              'They are run through the real agent but nothing here is recorded. Remove <code>?demo=1</code> from the address for the live Desk.</div>')
     else:
+        st.session_state.pop("_factory_in", None)      # only a scan made in this run may feed the factory
         data = render_dashboard(settings, collect=True) or {}
         rows = data.get("rows") or []
     cands = [e for e in rows if e.get("capper")]
@@ -522,8 +523,20 @@ def desk_state(settings: dict) -> dict:
     try:
         if not demo:
             new = agent_ledger.log_card(rows, push=False)
-            if new + agent_ledger.log_trial(rows, push=False):
-                agent_ledger.push()          # one save for both, not two seconds apart
+            added = new + agent_ledger.log_trial(rows, push=False)
+            # The factory runs beside the card on the same rows and records its own slate as a trial.
+            fin = st.session_state.get("_factory_in")
+            if fin:
+                try:   # on its own: a broken factory must not stop the card's record being sent or graded
+                    from factory import shadow as _shadow
+                    fac = _shadow.shadow(fin["edges"], fin["src"].freeze(), store=st.session_state.setdefault("_factory_store", {}))
+                    st.session_state["_factory_last"] = fac
+                    added += int(fac.get("new") or 0)
+                except Exception as ex:
+                    st.session_state["_factory_last"] = {"run": None, "compare": None, "new": 0, "config": None,
+                                                         "error": f"The factory could not start ({type(ex).__name__})"}
+            if added:
+                agent_ledger.push()          # one save for all three, not seconds apart
         last = st.session_state.get("_desk_settled_at") or 0.0
         now_ts = datetime.now(timezone.utc).timestamp()
         if now_ts - last > 300:

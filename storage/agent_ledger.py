@@ -37,6 +37,12 @@ SOURCE = "handicapper-paper"
 TRIAL_SOURCE = "handicapper-trial"
 
 
+#: The trial key of rows the factory writes while it runs beside the agent (factory/shadow.py).
+FACTORY_KEY = "factory"
+#: The last sharp line seen for a pick before its game starts, for closing-line value.
+CLOSING_FIELDS = ("last_fair", "last_price", "seen_at")
+
+
 def is_trial(p: dict) -> bool:
     return (p.get("source") or "") == TRIAL_SOURCE
 
@@ -84,8 +90,11 @@ def merge(local: List[dict], stored: List[dict]) -> List[dict]:
         cur_done = (cur.get("status") or "open").lower() in _DONE
         p_done = (p.get("status") or "open").lower() in _DONE
         if same:
-            if p_done and not cur_done:
-                best[slot] = p
+            keep, drop = (p, cur) if (p_done and not cur_done) else (cur, p)
+            # the closing reading (last sharp line seen before the game) is kept from whichever copy saw it later
+            if (drop.get("seen_at") or "") > (keep.get("seen_at") or ""):
+                keep = dict(keep, **{k: drop.get(k) for k in CLOSING_FIELDS})
+            best[slot] = keep
         elif (p.get("created_at") or "~") < (cur.get("created_at") or "~"):
             best[slot] = p
     return sorted(best.values(), key=lambda p: (p.get("created_at") or "", str(p.get("id") or "")))
@@ -270,6 +279,97 @@ def log_trial(edges: list, path: Optional[str] = None, now: Optional[datetime] =
     if new and push:
         _sync(file_path, force=True)
     return new
+
+
+def log_factory(picks: list, path: Optional[str] = None, now: Optional[datetime] = None, push: bool = True) -> int:
+    """Record the factory's slate while it runs in shadow. `picks` are dicts with the board row under "edge"
+    and the factory's own units, confidence, form, reads, steps, note, pick_key and extra. One row per game
+    market, first sight only, before the game starts. They are trial rows: never part of the agent's record."""
+    file_path = path or default_path()
+    now = now or datetime.now(timezone.utc)
+    now_iso = now.isoformat(timespec="seconds")
+    taken = [p for p in (picks or []) if p.get("edge") is not None and float(p.get("units") or 0) > 0]
+    if not taken or not _sync(file_path):
+        return 0
+    slots = {_slot(p) for p in picks_store.list_picks(file_path) if p.get("trial") == FACTORY_KEY}
+    new = 0
+    for t in taken:
+        e = t["edge"]
+        row = row_from_edge(e, now_iso)
+        if not row["event_id"] or not row["selection"] or _started(e, now):
+            continue
+        row.update(source=TRIAL_SOURCE, trial=FACTORY_KEY, trial_rule="factory slate", risk_units=float(t["units"]),
+                   confidence=t.get("confidence"), form=t.get("form"), money=t.get("money"), reads=dict(t.get("reads") or {}),
+                   steps=[dict(x) for x in (t.get("steps") or [])], capper_note=t.get("note"),
+                   methodology="Factory (paper, shadow)", pick_key=t.get("pick_key"), factory=dict(t.get("extra") or {}),
+                   last_fair=e.get("fair_prob"), last_price=row.get("price_decimal"), seen_at=now_iso, logged_at=now_iso)
+        slot = _slot(row)
+        if slot in slots:
+            continue
+        picks_store.add_pick(row, path=file_path)
+        slots.add(slot)
+        new += 1
+    if new and push:
+        _sync(file_path, force=True)
+    return new
+
+
+def touch_closing(edges: list, path: Optional[str] = None, now: Optional[datetime] = None, every_s: float = 300.0) -> int:
+    """Note the current sharp line on the factory's open picks whose games have not started, at most once every
+    `every_s` seconds. The last reading before the start stands as the closing line. Returns how many rows changed."""
+    file_path = path or default_path()
+    now = now or datetime.now(timezone.utc)
+    now_iso = now.isoformat(timespec="seconds")
+    if not _sync(file_path):
+        return 0
+    try:
+        rows = picks_store._load_for_write(file_path)
+    except Exception:
+        return 0
+    mine = [p for p in rows if p.get("trial") == FACTORY_KEY and (p.get("status") or "open") == "open"]
+    if not mine:
+        return 0
+    try:
+        last = max((p.get("seen_at") or "" for p in mine), default="")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < every_s:
+            return 0
+    except (ValueError, TypeError):
+        pass
+    board, slots = {}, {}
+    for e in edges or []:
+        r = row_from_edge(e, now_iso)
+        if r["event_id"] and r["selection"] and e.get("fair_prob") is not None and not _started(e, now):
+            slot = picks_store._market_slot(r)
+            board[(slot, r["selection"])] = (float(e["fair_prob"]), r.get("price_decimal"))
+            slots.setdefault(slot, []).append(float(e["fair_prob"]))
+    n = 0
+    for p in mine:
+        if _started({"start_utc": p.get("start_utc")}, now):
+            continue
+        slot = picks_store._market_slot(p)
+        hit = board.get((slot, p.get("selection")))
+        if hit is None and len(slots.get(slot) or []) == 1 and _two_way(p):
+            # The board keeps one side of each market. When it now shows the other side, this side's
+            # chance is what is left over; skipping it would drop exactly the closes that went against the pick.
+            hit = (1.0 - slots[slot][0], None)
+        if hit is None or not 0.0 < hit[0] < 1.0:
+            continue
+        p.update(last_fair=hit[0], last_price=hit[1], seen_at=now_iso)
+        n += 1
+    if n:
+        picks_store._save(file_path, rows)
+        if _synced(file_path):
+            try:   # readings alone go out on the quiet schedule (storage.remote.QUIET_PUSH_INTERVAL_S), not every scan
+                from storage import remote
+                remote.after_save(rows, paper=True)
+            except Exception:
+                pass
+    return n
+
+
+def _two_way(p: dict) -> bool:
+    """False for a match-result market with a draw, where one side's chance does not fix the other's."""
+    return not ("soccer" in str(p.get("sport") or "").lower() and str(p.get("market") or "").startswith("h2h"))
 
 
 def _touch(file_path: str, seen: dict, before: List[dict]) -> None:

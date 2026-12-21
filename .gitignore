@@ -39,3 +39,7 @@ picks.before-restore-*.json
 .vault_backup/
 # the station hologram's copy of today's card (real picks)
 command/desk.js
+
+# the factory: local config and run traces
+factory.json
+.factory/

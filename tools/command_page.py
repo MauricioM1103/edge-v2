@@ -99,7 +99,7 @@ def _ticket(p: dict, now: str) -> dict:
 
 def desk(picks: list, tickets: list, now: str) -> dict:
     """Today's card, the kept Board tickets and the paper record, for the Bridge hologram. Stays on this machine."""
-    picks, tickets = picks or [], tickets or []
+    picks, tickets = [p for p in picks or [] if p.get("trial") != "factory"], tickets or []   # the factory's shadow twins are not the card
     date = max((p.get("pick_date") or "" for p in picks), default="")
     card = [_ticket(p, now) for p in picks if date and p.get("pick_date") == date]
     w = [p for p in picks if p.get("status") == "win"]

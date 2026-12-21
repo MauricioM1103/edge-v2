@@ -1,0 +1,43 @@
+{
+  "mode": "shadow",
+  "bankroll": "from_app",
+  "unit": "from_app",
+  "books": null,
+  "sports": null,
+  "markets": null,
+  "price_min": 1.6,
+  "price_max": 2.05,
+  "min_fair": 0.46,
+  "max_price_gap_points": 1.5,
+  "stake_ladder": {
+    "1": 0.5,
+    "2": 0.75,
+    "3": 1.0,
+    "4": 1.25,
+    "5": 1.5
+  },
+  "max_stake_units": 5.0,
+  "daily_exposure_units": null,
+  "picks_per_day": 8,
+  "one_per_game": true,
+  "per_sport_share": null,
+  "quote_age_limit_s": 900,
+  "price_tolerance": 0.02,
+  "retries": 1,
+  "binding_gates": [
+    "price_band",
+    "min_fair",
+    "min_edge",
+    "form",
+    "checks",
+    "public_side",
+    "stake_rules"
+  ],
+  "human_review": {
+    "enabled": false,
+    "stake_units_at_least": 2.0,
+    "risk_flags_at_least": 3
+  },
+  "agents": {},
+  "trace_keep": 60
+}

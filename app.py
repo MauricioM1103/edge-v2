@@ -328,7 +328,7 @@ def main():
     # Top bar: brand, page tabs, live clock. Pages used to live in a sidebar
     # radio; tabs in the top bar keep every page one click away and leave
     # the sidebar for filters and settings only.
-    pages = ["Command", "Desk", "Board", "Results", "Analysis", "Tools", "Ledger",
+    pages = ["Command", "Desk", "Factory", "Board", "Results", "Analysis", "Tools", "Ledger",
              "Performance", "Calibration", "Backtest", "Settings"]
     tb1, tb2, tb3 = st.columns([1.1, 6.2, 1.7], vertical_alignment="center")
     with tb1:
@@ -364,6 +364,9 @@ def main():
             elif page == "Desk":
                 from ui.desk import render_desk
                 render_desk(settings)
+            elif page == "Factory":
+                from ui.factory import render_factory
+                render_factory(settings)
             elif page == "Board":
                 render_dashboard(settings)
             elif page == "Results":

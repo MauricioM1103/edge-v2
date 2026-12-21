@@ -32,7 +32,7 @@ from urllib.request import Request, urlopen
 
 API = "https://api.github.com"
 #: Fields that change on every scan and say nothing about the bets themselves.
-_VOLATILE_FIELDS = ("last_seen_on_board", "last_seen")
+_VOLATILE_FIELDS = ("last_seen_on_board", "last_seen", "last_fair", "last_price", "seen_at")
 #: Seconds between pushes that carry only volatile changes.
 QUIET_PUSH_INTERVAL_S = 15 * 60
 #: Seconds between pushes of any kind (several picks logged in one scan

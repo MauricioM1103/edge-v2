@@ -2578,133 +2578,13 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
             # The agent sizes its own plays by confidence (0.5u-1.5u) and
             # writes a short note for each one it takes or passes.
             from calc import handicapper as _hc
-            from apis import splits as _splits, form as _form
-            from apis import weather as _wx, injuries as _inj, openers as _op
-            from calc import reads as _rd
+            from apis import splits as _splits, openers as _op
             _ud = float(kalshi_cash or 0) * float(settings.get("unit_pct") or 0.01)
-            _split_games, _form_games = {}, {}
-            _rated, _inj_tab, _prob_tab = {}, {}, {}
-            _raw_games = {(g.get("home_team"), g.get("away_team")): g
-                          for _gs in (pinnacle_games_by_sport or {}).values() for g in _gs or []}
-            from datetime import timedelta as _td
-            _ct = timezone(_td(hours=-6))
-
-            def _extra_reads(e, _b, _sp, _all):
-                """The agent's other checks for one row (calc/reads.py). Each is
-                best-effort: one that cannot be read is simply left out."""
-                home, away, mk, side, pt = e.get("home_team"), e.get("away_team"), _b["market"], _b["side"], e.get("point")
-                start = e.get("start_utc") or e.get("commence_time")
-                if isinstance(start, str):
-                    try:
-                        start = datetime.fromisoformat(start.replace("Z", "+00:00"))
-                    except ValueError:
-                        start = None
-                day8 = (start.astimezone(_ct) if start else datetime.now(_ct)).strftime("%Y%m%d")
-                season = [g for g in _all if g["date"] < day8]
-                out = {}
-                def _try(name, fn):
-                    try:
-                        r = fn()
-                        if r:
-                            out[name] = r
-                    except Exception:
-                        pass
-                _try("rest", lambda: _rd.rest(season, home, away, _sp, day8, mk, side))
-                _try("venue", lambda: _rd.venue(season, home, away, mk, side, pt))
-                _try("h2h", lambda: _rd.h2h(season, home, away, mk, side, pt))
-                if (_sp, day8) not in _rated:
-                    try:
-                        _rated[(_sp, day8)] = _rd.ratings(season)
-                    except Exception:
-                        _rated[(_sp, day8)] = None
-                _try("rated", lambda: _rd.rated(_rated[(_sp, day8)], home, away, _sp, mk, side, pt, _b["dec"]))
-                _try("move", lambda: _rd.move(_op.note(e.get("event_id") or e.get("matchup"), mk, side, _b["fair"], pt),
-                                              {"fair": _b["fair"], "point": pt}, mk, side))
-                raw = _raw_games.get((home, away))
-                name = _rd.outcome_name(raw or {}, mk, side)
-                if raw and name:
-                    _try("exchange", lambda: _rd.exchange(_b["fair"], _rd.book_line(raw, _rd.EXCHANGES, mk, name, pt, same_point=True)))
-                if mk == "totals" and _sp in _wx.SPORTS and start:
-                    _try("weather", lambda: _rd.weather(_sp, _wx.for_game(_sp, home, start), mk, side))
-                if _sp not in _inj_tab:
-                    try:
-                        _inj_tab[_sp] = _inj.fetch(_sp)
-                    except Exception:
-                        _inj_tab[_sp] = None
-                _try("injuries", lambda: _rd.injuries(_inj.for_team(_inj_tab[_sp], home), _inj.for_team(_inj_tab[_sp], away),
-                                                      _sp, mk, side, home, away))
-                if _sp == "mlb":
-                    if "mlb" not in _prob_tab:
-                        try:
-                            _prob_tab["mlb"] = _inj.probables("mlb")
-                        except Exception:
-                            _prob_tab["mlb"] = None
-                    _try("starters", lambda: _rd.starters(_inj.probable_for(_prob_tab["mlb"], home),
-                                                          _inj.probable_for(_prob_tab["mlb"], away), mk, side, home, away))
-                return out
-            # The agent also reads rows priced a little worse than the sharp
-            # line (handicapper.MAX_PRICE_GAP_PP), so it looks past _pos.
-            _passed = []
-            _trial_cands = []
-            from calc import trial as _trial
-            for e in edges:
-                e.pop("trial_pick", None)
-                _b = pick_filters.from_edge(e)
-                if _b is None:
-                    continue
-                # The trial version (calc.trial) weighs a few prices the agent
-                # does not. They are assessed for the trial only: nothing
-                # below is attached to the row for the agent or the Desk.
-                _agent_look = float(e.get("edge") or 0) > 0 or pick_filters.keeps(_filter_spec, _b)
-                _trial_look = _trial.looks(_b)
-                if not (_agent_look or _trial_look):
-                    continue
-                _sp = (e.get("_sport") or "").lower()
-                _sig = _fm = _reads = None
-                # Form and the other checks are full-game reads; a first-half
-                # line is not compared with full-game scores.
-                _half = any(t in (e.get("market") or "").lower() for t in ("_h1", "1h", "_q1"))
-                if not e.get("is_prop") and not _half:
-                    # bets-versus-money and recent form are per game market;
-                    # player props have neither
-                    try:
-                        if _sp not in _split_games:
-                            _split_games[_sp] = _splits.fetch(_sp)
-                        _sig = _splits.for_pick(_split_games[_sp], e.get("home_team"), e.get("away_team"),
-                                                _b["market"], _b["side"], e.get("point"))
-                    except Exception:
-                        _sig = None
-                    try:
-                        if _sp not in _form_games:
-                            _form_games[_sp] = _form.results(_sp, days=_rd.season_days(_sp))
-                        _fm = _form.check_pick(_form.recent(_form_games[_sp], _sp), e.get("home_team"), e.get("away_team"),
-                                               _b["market"], _b["side"], e.get("point"))
-                    except Exception:
-                        _fm = None
-                    if ((_fm or {}).get("verdict") == "supports" and pick_filters.keeps(_filter_spec, _b)) or (
-                            _trial_look and _trial.wants_reads(_b, (_fm or {}).get("verdict"))):
-                        _reads = _extra_reads(e, _b, _sp, _form_games.get(_sp) or [])
-                _a = _hc.assess(_b, splits=_sig, form=_fm, reads=_reads)
-                if _trial_look:
-                    _tr = _trial.takes(_b, _a["form"], _a["checks_for"], _a["checks_against"])
-                    if _tr:
-                        _trial_cands.append(dict(_b, _rule=_tr["name"], _form=_a["form"], _reads=dict(_a["reads"])))
-                if not _agent_look:
-                    continue
-                e["capper_note"] = _a["note"]
-                e["capper_short"] = _a["short"]
-                # Structured verdict for the Desk and the paper ledger.
-                e["capper"] = {k: _a[k] for k in ("passes", "confidence", "reasons", "steps", "stopped_at", "checks_for",
-                                                   "checks_against", "reads", "read_lines", "form", "money")}
-                e["capper"].update(units=0.0, taken=False, dec=_b["dec"], fair=_b["fair"], edge_pp=_b["edge_pp"],
-                                   market=_b["market"], side=_b["side"])
-                if _a["passes"]:
-                    _passed.append(dict(_b, _units=_a["units"]))
-            for _t in _trial.one_per_game(_trial_cands):
-                _t["_edge"]["trial_pick"] = {"key": _trial.KEY, "rule": _t["_rule"], "form": _t["_form"], "reads": _t["_reads"],
-                                             "dec": _t["dec"], "fair": _t["fair"], "edge_pp": _t["edge_pp"]}
-            # form and money first, then one per game and eight a day
-            _units = {id(b["_edge"]): b["_units"] for b in _hc.cap(_passed)}
+            # The agent's reads and its card live in factory/sources.py, so the
+            # factory (when it runs beside this scan) sees the same facts.
+            from factory import sources as _fsrc
+            _src = _fsrc.Sources.live(pinnacle_games_by_sport)
+            _units = _fsrc.scan_card(edges, _filter_spec, _src)["units"]
             for e in edges:
                 if id(e) in _units:
                     e["agent_pick"] = True
@@ -2732,6 +2612,8 @@ def _render_agent_panel(odds_games, kalshi_cash, settings,
                 _op.flush()
             except Exception:
                 pass
+            # what the factory needs to run beside this scan (ui/desk.py): the same rows and the facts read for them
+            st.session_state["_factory_in"] = {"src": _src, "edges": edges}
             _sl = _splits.status_line()
             if _sl:
                 html(f'<div class="hint warn">{_esc_scan(_sl)}</div>')
