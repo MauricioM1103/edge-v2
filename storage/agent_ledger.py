@@ -119,14 +119,18 @@ def _sync(file_path: str, force: bool = False) -> bool:
         stored = remote.fetch_rows(paper=True)
         if stored is None:
             return settled
+        repaired = 0
         try:
             local = picks_store._load_for_write(file_path)
         except picks_store.LedgerUnavailable:
-            return settled
+            if not _repair(file_path, stored):
+                remote.PAPER_STATUS["last_error"] = "The paper record file here cannot be read, so nothing is being recorded"
+                return settled
+            local, repaired = list(stored), len(stored)
         merged = merge(local, stored)
         if merged != local:
             picks_store._save(file_path, merged)
-        if not settled and stored and not local:
+        if repaired or (not settled and stored and not local):
             remote.PAPER_STATUS["restored_rows"] = len(stored)
         remote.mark_settled(file_path, stored, paper=True)
         state["last_sync"] = time.time()
@@ -140,6 +144,42 @@ def _sync(file_path: str, force: bool = False) -> bool:
             return remote.restore_settled(file_path, paper=True)
         except Exception:
             return False
+
+
+def _repair(file_path: str, stored: List[dict]) -> bool:
+    """The file here is no longer JSON (two saves once shared a temp file). With a stored copy in hand, set the
+    broken file aside untouched and write the stored rows in its place. False, and nothing changed, when there
+    is nothing stored to restore from, the file cannot be opened at all, or it reads fine after all."""
+    import json
+    import uuid
+    if not stored:
+        return False
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False            # locked or gone: not ours to judge
+    try:
+        json.loads(text)
+        return False            # readable now; the next sync will carry on as usual
+    except ValueError:
+        pass
+    stem = file_path[:-5] if file_path.endswith(".json") else file_path
+    keep = f"{stem}.backup-corrupt-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}.json"
+    tmp = f"{file_path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(keep, "w", encoding="utf-8") as f:
+            f.write(text)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(stored, f, indent=2, default=str)
+        os.replace(tmp, file_path)
+        return True
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
 
 
 def list_picks(path: Optional[str] = None) -> List[dict]:

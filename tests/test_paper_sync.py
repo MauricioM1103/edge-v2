@@ -303,7 +303,50 @@ def test_two_sessions_saving_at_once():
     check("no temp files are left behind", [f for f in os.listdir(folder) if f.endswith(".tmp")] == [], str(os.listdir(folder)))
 
 
+def test_corrupt_file_is_repaired():
+    """A paper record file that is no longer JSON blocked every write and failed silently on the hosted app
+    (Dec 21 2026). With a good stored copy it is set aside and restored; without one it is left alone and said."""
+    tmp = tempfile.mkdtemp()
+    path = os.path.join(tmp, "agent_picks.json")
+    real = (L.default_path, picks_store._default_path, remote._http, remote._secret)
+    L.default_path = lambda: path
+    picks_store._default_path = lambda: os.path.join(tmp, "picks.json")
+    broken = json.dumps([stored(1)], indent=2) + "\n  }\n]"
+    try:
+        print("\n== the paper record file here is corrupt")
+        fake = FakeRepo({"agent_picks.json": [stored(1), stored(2)]})
+        setup(fake)
+        open(path, "w", encoding="utf-8").write(broken)
+        got = L.list_picks(path)
+        check("the stored picks come back", [p["id"] for p in got] == ["old1", "old2"], str(got)[:120])
+        check("the file is whole again", len(json.load(open(path, encoding="utf-8"))) == 2)
+        kept = [f for f in os.listdir(tmp) if f.startswith("agent_picks.backup-corrupt-")]
+        check("the broken file is kept beside it, unchanged",
+              len(kept) == 1 and open(os.path.join(tmp, kept[0]), encoding="utf-8").read() == broken, str(os.listdir(tmp)))
+        check("nothing was sent to the stored copy for it", fake.puts == [], str(fake.puts))
+        check("the status line says picks were restored", "restored 2 picks" in remote.describe_status(paper=True),
+              remote.describe_status(paper=True))
+        e, now = edge()
+        check("and picks are recorded again", L.log_card([e], path=path, now=now) == 1 and len(L.list_picks(path)) == 3)
+
+        print("== corrupt here and nothing stored to restore from")
+        for f in os.listdir(tmp):
+            os.remove(os.path.join(tmp, f))
+        setup(FakeRepo({"agent_picks.json": []}))
+        open(path, "w", encoding="utf-8").write(broken)
+        e2, now = edge(event="g7")
+        check("nothing is recorded", L.log_card([e2], path=path, now=now) == 0)
+        check("the file is left exactly as it was", open(path, encoding="utf-8").read() == broken and os.listdir(tmp) == ["agent_picks.json"],
+              str(os.listdir(tmp)))
+        check("and the Desk is told", "PROBLEM" in remote.describe_status(paper=True) and "cannot be read" in remote.describe_status(paper=True),
+              remote.describe_status(paper=True))
+    finally:
+        L.default_path, picks_store._default_path, remote._http, remote._secret = real
+        remote._reset_for_tests()
+
+
 if __name__ == "__main__":
+    test_corrupt_file_is_repaired()
     test_two_sessions_saving_at_once()
     test_failed_fetch_not_remembered()
     test_sync()
