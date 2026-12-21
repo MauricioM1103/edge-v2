@@ -277,7 +277,34 @@ def test_failed_fetch_not_remembered():
         logging.disable(logging.NOTSET)
 
 
+def test_two_sessions_saving_at_once():
+    """The hosted app runs every open tab as a thread of one process. Two saves at the same moment must each
+    leave a whole file: sharing one temp file between them wrote one copy over the other (Dec 21 2026)."""
+    import threading
+    print("\n== two sessions saving the record at the same moment ==")
+    folder = tempfile.mkdtemp(prefix="race_")
+    path = os.path.join(folder, "agent_picks.json")
+
+    def rows(pad):
+        return [{"id": f"{i:05d}", "status": "open", "pad": "x" * pad} for i in range(300)]
+    json.dump(rows(50), open(path, "w", encoding="utf-8"))
+
+    def writer(pad):
+        for _ in range(25):
+            picks_store._save(path, rows(pad))
+    threads = [threading.Thread(target=writer, args=(pad,)) for pad in (50, 900, 200, 1500)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    try:
+        got, problem = json.load(open(path, encoding="utf-8")), ""
+    except ValueError as ex:
+        got, problem = None, str(ex)[:60]
+    check("the file is still whole", got is not None and len(got) == 300, problem)
+    check("no temp files are left behind", [f for f in os.listdir(folder) if f.endswith(".tmp")] == [], str(os.listdir(folder)))
+
+
 if __name__ == "__main__":
+    test_two_sessions_saving_at_once()
     test_failed_fetch_not_remembered()
     test_sync()
     test_two_apps()

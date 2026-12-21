@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 import re
 from typing import Optional
 
@@ -47,7 +48,7 @@ def save(run: dict, folder: str = FOLDER, keep: int = 200) -> Optional[str]:
     try:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, _name(run))
-        tmp = path + ".tmp"
+        tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"   # one per save: sessions are threads of one process
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(run, f, default=str)
         os.replace(tmp, path)

@@ -114,7 +114,7 @@ def _restore_from_remote(path) -> None:
             return  # local file exists but is unreadable right now: do not touch it
         rows = remote.restore_if_needed(path, local_rows)
         if rows:
-            tmp = f"{path}.{os.getpid()}.restore.tmp"
+            tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.restore.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(rows, f, indent=2, default=str)
             os.replace(tmp, path)
@@ -303,7 +303,9 @@ def _save(path, picks, allow_shrink: bool = False) -> None:
         if len(picks) * 2 < _backup_row_count(path):
             return
     import time as _time
-    tmp = f"{path}.{os.getpid()}.tmp"
+    # One temp file per save, not per process: the hosted app runs every open tab as a thread of one
+    # process, and two saves sharing a temp file wrote one copy over the other (a corrupt ledger).
+    tmp = f"{path}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
     try:
         _daily_backup(path)
         with open(tmp, "w", encoding="utf-8") as f:
