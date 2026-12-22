@@ -1267,6 +1267,12 @@ def _settle_parlay(parlay_pick: dict, finals_memo: dict) -> bool:
 
 
 def auto_settle(path: Optional[str] = None) -> int:
+    """Grade finished games (see _auto_settle). Each scoreboard is read once for the whole sweep."""
+    with espn.one_sweep():
+        return _auto_settle(path)
+
+
+def _auto_settle(path: Optional[str] = None) -> int:
     """Query ESPN for each open pick's event; settle finals. Returns # settled.
 
     Each pick's `created_at` provides a date hint we pass to is_event_final so

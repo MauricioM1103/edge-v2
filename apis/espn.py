@@ -18,7 +18,9 @@ rate limit returns None/[] and the UI continues rendering.
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -207,8 +209,33 @@ def _coerce_int(x):
             return None
 
 
+_SWEEP = threading.local()
+
+
+@contextlib.contextmanager
+def one_sweep():
+    """Inside this block each scoreboard is read once and reused. Grading asks for the same few boards for every
+    open pick; without this an unmatched game cost nine reads per pick. Per thread, and gone when the block ends."""
+    before = getattr(_SWEEP, "boards", None)
+    _SWEEP.boards = {}
+    try:
+        yield
+    finally:
+        _SWEEP.boards = before
+
+
 def get_scoreboard(sport_key: str, date: Optional[str] = None) -> List[dict]:
     """Return list of events for `sport_key` (today, or `date` as YYYYMMDD)."""
+    boards = getattr(_SWEEP, "boards", None)
+    if boards is None:
+        return _read_scoreboard(sport_key, date)
+    key = (sport_key, date)
+    if key not in boards:
+        boards[key] = _read_scoreboard(sport_key, date)
+    return boards[key]
+
+
+def _read_scoreboard(sport_key: str, date: Optional[str] = None) -> List[dict]:
     path = SPORT_PATHS.get(sport_key)
     if not path:
         return []

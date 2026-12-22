@@ -433,8 +433,34 @@ def _pin_clock():
     _agent.CLOCK = lambda: _dt.datetime(2026, 10, 1, tzinfo=_dt.timezone.utc)
 
 
+def sweep_test():
+    """One grading sweep reads each scoreboard once. It used to read up to nine for every open pick whose game
+    the scores feed could not match, which took minutes on the hosted app (Dec 21 2026)."""
+    print("== one grading sweep reads each scoreboard once")
+    folder = tempfile.mkdtemp(prefix="sweep_")
+    path = os.path.join(folder, "picks.json")
+    rows = [{"id": f"r{i}", "status": "open", "sport": "nba", "event_id": f"unknown-{i}", "market": "h2h",
+             "selection": "Team", "price_american": -110, "risk_units": 1.0, "created_at": "2026-12-18T20:00:00+00:00"}
+            for i in range(6)]
+    json.dump(rows, open(path, "w", encoding="utf-8"))
+    seen = []
+    real = espn._fetch
+    espn._fetch = lambda url, timeout=10: (seen.append(url), {"events": []})[1]
+    try:
+        n = picks_store.auto_settle(path=path)
+        check("nothing is graded from empty scoreboards", n == 0)
+        check("each scoreboard is read once for the six picks", len(seen) == len(set(seen)) and len(seen) <= 9,
+              f"{len(seen)} reads, {len(set(seen))} different")
+        before = len(seen)
+        picks_store.auto_settle(path=path)
+        check("the next sweep reads them afresh", len(seen) > before, str(len(seen) - before))
+    finally:
+        espn._fetch = real
+
+
 if __name__ == "__main__":
     _pin_clock()
+    sweep_test()
     unit_tests()
     # The live section calls ESPN. EDGE_OFFLINE=1 (set by run_tests.py --offline
     # and by CI) skips it so the suite can run with no network.
