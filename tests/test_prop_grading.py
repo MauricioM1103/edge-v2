@@ -458,8 +458,81 @@ def sweep_test():
         espn._fetch = real
 
 
+def paper_test():
+    """Paper picks grade too: props under the paper sources, and games saved without an ESPN id."""
+    print("== paper picks: props, and games with no ESPN id")
+    start = datetime(2026, 12, 19, 0, 0, tzinfo=timezone.utc)
+
+    def game(eid, away, home, a, h, at=start, final=True):
+        return {"id": eid, "start_utc": at, "is_final": final,
+                "home": {"name": home, "score": h, "winner": h > a}, "away": {"name": away, "score": a, "winner": a > h}}
+
+    board = {("nba", "20261218"): [
+        game("401", "LA Clippers", "Miami Heat", 100, 105),
+        game("402", "Utah Jazz", "Boston Celtics", 129, 144),
+        game("403", "Phoenix Suns", "Milwaukee Bucks", 60, 50, final=False),
+        game("404", "Chicago Bulls", "Orlando Magic", 90, 80),
+        game("405", "Chicago Bulls", "Orlando Magic", 70, 99, at=start + timedelta(hours=2)),
+        game("406", "Denver Nuggets", "Dallas Mavericks", 90, 99, at=start + timedelta(hours=12))],
+        ("ncaab", "20261218"): [game("501", "LSU Tigers", "Mississippi State Bulldogs", 70, 60),
+                                game("502", "San José State Spartans", "Boise State Broncos", 70, 60)]}
+
+    def row(rid, name, sel, market="spreads", point=None, **kw):
+        return {"id": rid, "status": "open", "sport": "nba", "event_id": "KX-" + rid, "event_name": name, "market": market,
+                "selection": sel, "point": point, "price_american": -110, "risk_units": 1.0, "market_family": "game",
+                "source": "handicapper-paper", "start_utc": "2026-12-19T00:10:00Z",
+                "created_at": "2026-12-18T04:00:00+00:00", **kw}
+
+    prop = {"market": "player_points", "point": 10.5, "market_family": "prop", "event_id": "402"}
+    rows = [
+        row("clip", "Los Angeles Clippers @ Miami Heat", "Los Angeles Clippers +10.5", point=10.5),
+        row("trial", "Utah Jazz @ Boston Celtics", "Utah Jazz +12.5", point=12.5, source="handicapper-trial"),
+        row("live", "Phoenix Suns @ Milwaukee Bucks", "Milwaukee Bucks wins", "h2h"),
+        row("twice", "Chicago Bulls @ Orlando Magic", "Orlando Magic wins", "h2h"),
+        row("moved", "Denver Nuggets @ Dallas Mavericks", "Dallas Mavericks wins", "h2h"),
+        row("swap", "Boston Celtics @ Utah Jazz", "Utah Jazz wins", "h2h"),
+        row("nostart", "Utah Jazz @ Boston Celtics", "Utah Jazz wins", "h2h", start_utc=None),
+        row("college", "Auburn Tigers @ Georgia Bulldogs", "Auburn Tigers wins", "h2h", sport="ncaab"),
+        row("accent", "San Jose State Spartans @ Boise State Broncos", "San Jose State Spartans wins", "h2h", sport="ncaab"),
+        row("mine", "Utah Jazz @ Boston Celtics", "Boston Celtics wins", "h2h", source="manual"),
+        row("p1", "x", "Al Paper Over 10.5", **prop),
+        row("p2", "x", "Al Paper Under 10.5", **dict(prop), source="handicapper-trial"),
+        row("p3", "Utah Jazz @ Boston Celtics", "Al Paper Over 10.5", **dict(prop, event_id="abc")),
+        row("p4", "x", "Al Paper Over 10.5", **dict(prop), source="manual")]
+    path = os.path.join(tempfile.mkdtemp(prefix="paper_"), "picks.json")
+    json.dump(rows, open(path, "w", encoding="utf-8"))
+    asked = []
+    real_board, real_stat = espn._read_scoreboard, bx.lookup_player_stat
+    espn._read_scoreboard = lambda sport, date=None: board.get((sport, date), [])
+    bx.lookup_player_stat = lambda sport, eid, player, market: (
+        asked.append(eid), {"status": "ok", "value": 14, "player": player})[1]
+    try:
+        n = picks_store.auto_settle(path=path)
+    finally:
+        espn._read_scoreboard, bx.lookup_player_stat = real_board, real_stat
+    after = {r["id"]: r for r in json.load(open(path, encoding="utf-8"))}
+    got = {k: r["status"] for k, r in after.items()}
+    check("no ESPN id: found by teams and start, names spelled differently", got["clip"] == "win", got["clip"])
+    check("no ESPN id: trial row grades", got["trial"] == "loss", got["trial"])
+    check("game not final stays open", got["live"] == "open")
+    check("two games that fit: left open, not guessed", got["twice"] == "open", got["twice"])
+    check("same teams at another time stay open", got["moved"] == "open", got["moved"])
+    check("home and away reversed stays open", got["swap"] == "open", got["swap"])
+    check("college teams sharing a nickname are not mixed up", got["college"] == "open", got["college"])
+    check("accents do not stop a match", got["accent"] == "win", got["accent"])
+    check("no start time stays open", got["nostart"] == "open", got["nostart"])
+    check("the user's own row is not matched by name", got["mine"] == "open", got["mine"])
+    check("paper prop grades", got["p1"] == "win", got["p1"])
+    check("trial prop grades", got["p2"] == "loss", got["p2"])
+    check("prop with no ESPN id reads the matched game's box score", got["p3"] == "win" and set(asked) == {"402"}, asked)
+    check("the user's own prop is never graded", got["p4"] == "open", got["p4"])
+    check("the saved game id is not changed", after["p3"]["event_id"] == "abc" and after["clip"]["event_id"] == "KX-clip")
+    check("count matches", n == 6, n)
+
+
 if __name__ == "__main__":
     _pin_clock()
+    paper_test()
     sweep_test()
     unit_tests()
     # The live section calls ESPN. EDGE_OFFLINE=1 (set by run_tests.py --offline

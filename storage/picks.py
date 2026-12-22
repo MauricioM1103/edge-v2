@@ -21,8 +21,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from apis import espn
@@ -1061,7 +1062,46 @@ def _prop_player(pick: dict) -> str:
     return m.group("player").strip() if m else ""
 
 
-def _settle_prop(pick: dict, final: dict) -> bool:
+#: Rows the app's own paper agents wrote (storage/agent_ledger.py): never the user's bets.
+_PAPER_SOURCES = ("handicapper-paper", "handicapper-trial")
+#: Leagues where a nickname names one team. Elsewhere (college, soccer) two "Tigers" or "Uniteds" can play the
+#: same night, so only the full name counts.
+_NICKNAME_IS_UNIQUE = {"nba", "nfl", "nhl", "mlb", "wnba"}
+
+
+def _plain_name(s) -> str:
+    text = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _find_by_teams(pick: dict) -> Optional[dict]:
+    """The ESPN game a paper pick was made on, for a row saved without an ESPN id: same away and home team,
+    started within three hours of the pick's start time. None unless exactly one game fits."""
+    away, at, home = (pick.get("event_name") or "").partition(" @ ")
+    try:
+        start = datetime.fromisoformat(str(pick.get("start_utc") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if not at or not away.strip() or not home.strip():
+        return None
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    sport = (pick.get("sport") or "").lower()
+
+    def same(a, b):
+        return _plain_name(a) == _plain_name(b) or (sport in _NICKNAME_IS_UNIQUE and same_team(a, b))
+
+    # US game days run past midnight UTC; six hours back lands on the day the scoreboard files the game under
+    fits = []
+    for ev in espn.get_scoreboard(sport, date=(start - timedelta(hours=6)).strftime("%Y%m%d")):
+        when = ev.get("start_utc")
+        if (isinstance(when, datetime) and abs(when - start) <= timedelta(hours=3)
+                and same(away, (ev.get("away") or {}).get("name")) and same(home, (ev.get("home") or {}).get("name"))):
+            fits.append(ev)
+    return fits[0] if len(fits) == 1 else None
+
+
+def _settle_prop(pick: dict, final: dict, event_id: Optional[str] = None) -> bool:
     """Grade one agent-logged player prop from the ESPN box score.
 
     Called only once the game is final. Returns True when the row changed
@@ -1072,7 +1112,7 @@ def _settle_prop(pick: dict, final: dict) -> bool:
     stat; the reason is kept in result_payload so the Ledger can show it.
     """
     sport = (pick.get("sport") or "").lower()
-    event_id = str(pick.get("event_id") or "")
+    event_id = str(event_id or pick.get("event_id") or "")
     market = (pick.get("market") or "").lower()
     side = _prop_side(pick)
     player = _prop_player(pick)
@@ -1281,7 +1321,7 @@ def _auto_settle(path: Optional[str] = None) -> int:
     than the current day never settles.
 
     Game lines (h2h / spreads / totals) grade from the scoreboard. Agent-logged
-    player props (market_family == "prop") grade from the ESPN box score via
+    player props (market_family == "prop") and the paper agents' props grade from the ESPN box score via
     _settle_prop once the same final check passes; manually logged props are
     the user's own records and are never auto-graded. Parlays (market ==
     "parlay") grade each leg via its own game's final, then combine. Idempotent:
@@ -1313,8 +1353,15 @@ def _auto_settle(path: Optional[str] = None) -> int:
             if _settle_from_kalshi(p):
                 settled += 1
             continue
+        source = p.get("source") or "manual"
+        matched = None
+        if source in _PAPER_SOURCES and not str(event_id).isdigit():
+            matched = _find_by_teams(p)  # saved with an odds-feed or Kalshi id
+            if not matched:
+                continue
+            event_id = matched.get("id")  # for this lookup only: the saved row keeps its own id
         if is_prop:
-            if (p.get("source") or "manual") != "agent-auto":
+            if source != "agent-auto" and source not in _PAPER_SOURCES:
                 continue  # manual prop rows are the user's own decisions
             if not str(event_id).isdigit():
                 continue  # Odds API id (no ESPN match at scan time) — can't look it up
@@ -1329,7 +1376,9 @@ def _auto_settle(path: Optional[str] = None) -> int:
             except ValueError:
                 date_hint = None
         memo_key = (str(sport).lower(), str(event_id), date_hint)
-        if memo_key in finals_memo:
+        if matched:  # its scoreboard entry is already in hand
+            final = {"is_final": bool(matched.get("is_final")), **espn._ev_scores(matched)}
+        elif memo_key in finals_memo:
             final = finals_memo[memo_key]
         else:
             final = espn.is_event_final(sport, event_id, date=date_hint)
@@ -1341,7 +1390,7 @@ def _auto_settle(path: Optional[str] = None) -> int:
         if not final or not final.get("is_final"):
             continue
         if is_prop:
-            if _settle_prop(p, final) and p.get("status") in ("win", "loss", "push"):
+            if _settle_prop(p, final, event_id) and p.get("status") in ("win", "loss", "push"):
                 settled += 1
             continue
         market = (p.get("market") or "h2h").lower()
