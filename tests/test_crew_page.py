@@ -223,6 +223,8 @@ def test_menu():
     print("== the menu")
     src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
     check("the shared styles reload with the pages", src.index('"ui.tote"') < src.index('"ui.style"'))
+    from ui.tote import TOTE_CSS
+    check("the clock sits below Streamlit's own buttons on the hosted app", ".topbar-clock{ position:relative; top:16px;" in TOTE_CSS)
     tree = ast.parse(open(os.path.join(ROOT, "app.py"), encoding="utf-8").read())
     pages = next(ast.literal_eval(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "pages")
     check("the three crews follow Command", pages == ["Command", "Handicapper", "Trial", "Factory", "Board", "Results", "Analysis", "Tools", "Ledger",

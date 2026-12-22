@@ -52,7 +52,8 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .topbar-brand .name{ font-family:var(--f-display); font-weight:800; font-size:30px; line-height:.9; letter-spacing:.01em; text-transform:uppercase; }
 .topbar-brand .name i{ display:none; }
 .topbar-rule{ display:block !important; height:3px; background:var(--accent); margin:8px 0 14px; }
-.topbar-clock{ font-family:var(--f-body); font-size:12.5px; color:var(--muted); }
+/* 16px down: hosted, Streamlit's Fork button covers the top right corner to 44px */
+.topbar-clock{ position:relative; top:16px; font-family:var(--f-body); font-size:12.5px; color:var(--muted); }
 .topbar-clock .date{ color:var(--muted); }
 
 /* a scene sizes its own frame; the box around it follows. Never lock the box itself: Streamlit hands it to the next page. */
