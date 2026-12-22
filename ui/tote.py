@@ -55,10 +55,13 @@ body, .stApp{ font-variant-numeric:tabular-nums; }
 .topbar-clock{ font-family:var(--f-body); font-size:12.5px; color:var(--muted); }
 .topbar-clock .date{ color:var(--muted); }
 
+/* a scene sizes its own frame; the box around it follows. Never lock the box itself: Streamlit hands it to the next page. */
+[data-testid="stElementContainer"]:has(> iframe[data-fit]){ height:auto !important; flex:0 0 auto !important; }
+
 /* page tabs: flat, underlined when current */
 .st-key-nav_page [data-testid="stButtonGroup"]{ background:transparent; border:0; border-radius:0; padding:0; gap:0 !important; }
 .st-key-nav_page [data-testid="stButtonGroup"] button{
-  border-radius:0 !important; padding:10px 13px !important; min-height:40px !important;
+  border-radius:0 !important; padding:10px 9px !important; min-height:40px !important;
   font-family:var(--f-body) !important; font-size:13.5px !important; font-weight:600 !important; color:var(--muted) !important;
   box-shadow:inset 0 -3px 0 transparent; transition:color .12s ease, box-shadow .12s ease;
 }

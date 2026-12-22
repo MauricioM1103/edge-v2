@@ -1,4 +1,4 @@
-"""v3 Desk: the Handicapper agent's card, its reasoning and its measured record.
+"""The Handicapper tab (once called the Desk): the agent's card, its reasoning and its measured record.
 
 The page draws three things from one scan (ui.pages.render_dashboard with
 collect=True, which is the Board's own fetch and filter, so the two never
@@ -231,7 +231,7 @@ def _live_states(picks: List[dict]) -> List[tuple]:
 
 
 def in_play_now(shown: tuple, source: str = "paper") -> List[dict]:
-    """In-play picks from the Desk's paper record, or ("board") from the Board's own ledger."""
+    """In-play picks from the Handicapper's paper record, ("trial") the Trial's, or ("board") the Board's own ledger."""
     try:
         if source == "board":
             from storage import picks as picks_store
@@ -240,6 +240,9 @@ def in_play_now(shown: tuple, source: str = "paper") -> List[dict]:
             have = {V.key(p.get("event_id"), p.get("market"), p.get("selection")) for p in rows}
             # tickets too small for the ledger, which the Board only remembers
             rows += [p for p in board_tickets.rows() if V.key(p.get("event_id"), p.get("market"), p.get("selection")) not in have]
+        elif source == "trial":
+            from calc.trial import KEY
+            rows = [p for p in agent_ledger.list_picks() if agent_ledger.is_trial(p) and p.get("trial") == KEY]
         else:
             rows = [p for p in agent_ledger.list_picks() if not agent_ledger.is_trial(p)]
     except Exception:
@@ -446,60 +449,6 @@ def _record_view(picks: List[dict], title: str, sub: str):
     html(log_html(picks))
 
 
-def _rules_table_html() -> str:
-    from calc import trial as T
-    names = {"nfl": "NFL", "ncaaf": "College football", "nba": "NBA", "nhl": "NHL", "mlb": "MLB", "epl": "Premier League"}
-    cell = lambda t: f'<td class="tb-note">{"Sits out" if t == "sits out" else esc(t[0].upper() + t[1:])}</td>'
-    body = "".join(f'<tr><th scope="row">{esc(names.get(r["sport"], r["sport"]))}</th>{cell(r["h2h"])}{cell(r["spreads"])}{cell(r["totals"])}</tr>'
-                   for r in T.table())
-    return ('<section class="dtable"><div class="dh4" role="heading" aria-level="4">The rule in each sport and market</div>'
-            '<table><thead><tr><th scope="col">Sport</th><th scope="col">Moneyline</th>'
-            f'<th scope="col">Handicap</th><th scope="col">Total</th></tr></thead><tbody>{body}</tbody></table></section>')
-
-
-def _trial_view(paper: List[dict], backtest: List[dict], key: str = "focus", everything: Optional[List[dict]] = None):
-    """A version of the agent tested on new games only. `paper` is the agent's own record; `everything` also
-    holds the rows a trial wrote for itself."""
-    v = D.VARIANTS[key]
-    own = bool(v.get("own"))
-    start = datetime.strptime(v["since"], "%Y-%m-%d").strftime("%b %d, %Y").replace(" 0", " ")
-    trial = D.variant_picks(everything if own and everything is not None else paper, key)
-    whole = D.since(paper, v["since"])
-    if own:
-        from calc import trial as T
-        bt = T.BACKTEST
-        whole = [p for p in whole if (p.get("sport") or "").lower() in v["sports"]]
-        html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Each sport and market gets the agent\'s rules loosened or '
-             f'tightened a little, or is skipped. Tested month by month on two years of past games without seeing ahead, it made '
-             f'{bt["net"]:+.1f}u on {bt["bets"]} one-unit bets ({bt["roi"]:+.1f}%), against {bt["agent_net"]:+.1f}u on {bt["agent_bets"]} '
-             f'for the agent unchanged. That is no better, and both are within the {bt["luck"]:.0f}u that luck alone could produce. '
-             f'It is here to be measured on new games from {esc(start)}: one unit a pick, recorded before the game, and the agent\'s own '
-             f'card is not changed by it.</div>')
-    else:
-        html(f'<div class="hint"><strong>On trial: {esc(v["name"])}.</strong> Looking back over two years, most of the agent\'s profit came '
-             f'from these sports. That was noticed after the fact, so it proves nothing yet. This page counts only games from {esc(start)} on, '
-             f'and the agent itself still bets every sport.</div>')
-    a, b = st.columns(2, gap="medium")
-    with a:
-        html(ruler_html(D.record(trial), "Trial version", f"its picks since {start}"))
-    with b:
-        html(ruler_html(D.record(whole), "The agent, same days", "the same six sports" if own else "every sport, for comparison"))
-    rt, rw = D.record(trial), D.record(whole)
-    if rt["n"] < D.MIN_SAMPLE:
-        html(f'<p class="desk-note">Too early to compare: {rt["n"]} settled trial picks so far, and fewer than {D.MIN_SAMPLE} says nothing. '
-             f'It earns a place only if it is still ahead of the full agent after a few hundred picks.</p>')
-    elif rt["roi"] is not None and rw["roi"] is not None:
-        html(f'<p class="desk-note">So far the trial version returns {rt["roi"]:+.1f}% on {rt["n"]} picks against {rw["roi"]:+.1f}% '
-             f'on {rw["n"]} for the full agent. With these counts a gap of several points is still ordinary luck.</p>')
-    if own:
-        html(_rules_table_html())
-    else:
-        html(ruler_html(D.record(D.variant_picks(backtest, key, forward_only=False)), "What suggested it",
-                        "the same sports in the backtest: hindsight, not evidence"))
-    if trial:
-        html(log_html(trial))
-
-
 def desk_state(settings: dict) -> dict:
     """Read the slate, record the card and grade finished games: everything the Desk and the Command page both show."""
     from ui.pages import render_dashboard
@@ -509,9 +458,10 @@ def desk_state(settings: dict) -> dict:
         rows = demo_rows()
         data = {"rows": rows, "date": datetime.now(CT).date(), "games": len({e["event_id"] for e in rows}), "messages": []}
         html('<div class="hint warn"><strong>Example slate.</strong> These games are made up to show the layout. '
-             'They are run through the real agent but nothing here is recorded. Remove <code>?demo=1</code> from the address for the live Desk.</div>')
+             'They are run through the real agent but nothing here is recorded. Remove <code>?demo=1</code> from the address for the live page.</div>')
     else:
-        st.session_state.pop("_factory_in", None)      # only a scan made in this run may feed the factory
+        for k in ("_factory_in", "_factory_last"):     # only a scan made in this run may feed the factory or be shown as its run
+            st.session_state.pop(k, None)
         data = render_dashboard(settings, collect=True) or {}
         rows = data.get("rows") or []
     cands = [e for e in rows if e.get("capper")]
@@ -568,18 +518,20 @@ def desk_state(settings: dict) -> dict:
             feed = D.feed_note(_odds.describe_fetch_problems(), int(data.get("games") or 0), int(data.get("sharp") or 0), len(cands))
         except Exception:
             feed = ""
-    return {"feed": feed, "data": data, "cands": cands, "card": card, "passed": passed, "new": new, "everything": everything, "paper": paper,
+    return {"feed": feed, "data": data, "cands": cands, "card": card, "passed": passed, "new": new, "ledger": ledger, "everything": everything, "paper": paper,
             "backtest": backtest, "unit_dollars": unit_dollars, "shown": shown, "playing": playing, "on_card": on_card,
             "at_risk": at_risk, "date_txt": date_txt, "live": live}
 
 
 def render_desk(settings: dict):
     s = desk_state(settings)
-    data, cands, card, passed, new, everything, paper = (s[k] for k in ("data", "cands", "card", "passed", "new", "everything", "paper"))
+    data, cands, card, passed, new, paper = (s[k] for k in ("data", "cands", "card", "passed", "new", "paper"))
     backtest, unit_dollars, shown, playing, on_card = (s[k] for k in ("backtest", "unit_dollars", "shown", "playing", "on_card"))
     at_risk, live = s["at_risk"], s["live"]
     date_txt = s["date_txt"]
     won = float(live["net"])
+    from ui import crew as W
+    W.draw_ship("scout", W.handicapper_crew(cands, on_card, at_risk))
     html(
         f'<header class="desk-head"><div>'
         f'<div class="dh1" role="heading" aria-level="1">{reel(on_card)} on the card<span class="dh-date">{esc(date_txt)}</span></div>'
@@ -637,13 +589,10 @@ def render_desk(settings: dict):
     with tab_passed:
         html(passed_html(passed))
     with tab_record:
-        src = st.segmented_control("Record source", ["Live paper record", "Backtest", "On trial"], default="Live paper record",
+        src = st.segmented_control("Record source", ["Live paper record", "Backtest"], default="Live paper record",
                                    key="desk_record_src", label_visibility="collapsed") or "Live paper record"
-        if src == "On trial":
-            names = {v["name"]: k for k, v in reversed(list(D.VARIANTS.items()))}
-            which = st.radio("Which trial", list(names), key="desk_trial_key", horizontal=True)
-            _trial_view(paper, backtest, names.get(which) or "cells", everything)
-        elif src == "Backtest":
+        if src == "Backtest":
             _record_view(backtest, "Backtest", "walk-forward on stored prices, not live picks")
         else:
             _record_view(paper, "Live paper record", "every pick, logged before the game")
+    html(W.panel_html("handicapper", W.load_results()))

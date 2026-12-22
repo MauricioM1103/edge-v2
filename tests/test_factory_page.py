@@ -37,12 +37,13 @@ def test_page():
     check("a pick the handicapper passed stops at phase 3 with its reason", by[3]["stage"] == 3
           and by[3]["punch"][2]["state"] == "stop" and "form" in by[3]["punch"][2]["label"].lower(), str(by[3]["punch"][2]))
     check("a pick dropped for a better one stops at phase 5", by[0]["stage"] == 5 and by[0]["punch"][4]["state"] == "stop")
-    line = UF.line_html(out, recorded=4)
+    line = UF.stops_html(out, recorded=4)
     t = _text(line)
-    check("the line shows six stations with their counts", line.count('class="fx-st"') == 6
+    check("the list shows six stations with their counts", line.count('class="fx-st"') == 6
           and all(f" {n} " in t for n in (10, 9, 5, 4)), t[:200])
     check("each station names what it stopped", "not weighed" in t and "better price" in t)
-    check("every agent is on the line by name", all(n in t for n in ("Odds Monitor", "Primary Handicapper", "Portfolio Optimizer", "Post-Pick Tracker")))
+    check("it is shut when nothing went wrong", "<details" in line and " open" not in line)
+    check("every agent is in the swimlanes by name", all(n in _text(UF.agents_html(out)) for n in ("Odds Monitor", "Primary Handicapper", "Portfolio Optimizer", "Post-Pick Tracker")))
     tk = UF.tickets_html(out, recorded={by[1]["pick_key"]})
     check("slate picks are paper tickets, stopped ones are not", tk.count('class="fx-tk ticketish"') == 4 and tk.count('class="fx-row"') == 5, f"{tk.count('fx-tk ticketish')}, {tk.count('fx-row')}")
     check("a ticket shows pick, price, stake and what each agent said", all(x in _text(tk) for x in ("Harbor -3.5", "1.95", "1.25u", "Contrarian", "Bankroll-Aware Sizer")))
@@ -69,14 +70,15 @@ def test_halted_and_empty():
         rows, out, _, _ = TR._run()
     finally:
         A.REGISTRY["primary_handicapper"].fn = keep
-    line = UF.line_html(out)
+    line = UF.stops_html(out)
     t = _text(line)
     check("a halted run marks the station it stopped at", 'fx-st halt' in line and "Halted" in t and "primary_handicapper" in t)
+    check("a halt opens the list by itself and names the failed agent", " open" in line and "Primary Handicapper failed" in t, t[:300])
     check("later stations show as not reached", t.count("not reached") == 3, t[-300:])
     check("no tickets are drawn from a halted run", UF.tickets_html(out) == "" or "No picks" in _text(UF.tickets_html(out)))
     check("the failed agent is marked in the swimlanes", "failed" in _text(UF.agents_html(out)))
     rows, out, _, _ = TR._run(rows=[])
-    check("an empty slate says so plainly", "No prices" in _text(UF.line_html(out)) or "No picks" in _text(UF.tickets_html(out)))
+    check("an empty slate says so plainly", "No prices" in _text(UF.stops_html(out)) or "No picks" in _text(UF.tickets_html(out)))
     check("history handles no runs", "No runs" in _text(UF.history_html([])))
     hist = _text(UF.history_html([dict(out, compare={"same": True, "scan": 0, "factory": 0})]))
     check("history lists a run with its counts and time", "ms" in hist)

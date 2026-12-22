@@ -67,4 +67,4 @@ def render_command(settings: dict):
     d = desk_payload(s["card"], s["playing"], s["live"], s["at_risk"], s["date_txt"], s["unit_dollars"])
     # The page sets its own height once it has drawn; this is the height until then.
     components.html(station_html(d), height=900 + 150 * ((len(d["card"]) + 2) // 3), scrolling=False)
-    st.caption("The station crew are research briefs, not running programs. The full card, with the reasons for each pick, is on the Desk tab.")
+    st.caption("The station crew are research briefs, not running programs. The full card, with the reasons for each pick, is on the Handicapper tab.")

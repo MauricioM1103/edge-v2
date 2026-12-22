@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crew ship</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Sofia+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0D1A2B;--card:#132640;--rule:#33507A;--ink:#E8EDF5;--muted:#9FB0C8;--amber:#FFB84D;--c:#6fe3ff}
+*{box-sizing:border-box}html{color-scheme:dark}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Sofia Sans","Segoe UI",sans-serif}
+body{padding:2px 2px 10px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+header{display:flex;align-items:end;gap:6px 16px;flex-wrap:wrap;margin:0 0 8px}
+h1{font:800 42px/.95 "Big Shoulders Display","Sofia Sans",sans-serif;margin:0;color:var(--c)}
+header p{margin:0 auto 0 0;color:var(--muted)}
+#motion{min-height:44px;padding:0 12px;color:var(--muted);border:1px solid var(--rule);border-radius:4px;font-size:14px}
+.stage{overflow-x:auto;border:2px solid var(--c);background:#000;border-radius:4px}
+canvas{display:block;width:100%;min-width:660px;image-rendering:pixelated;cursor:pointer}
+#crew{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0 0}
+#crew button{min-height:58px;padding:6px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--card);text-align:left;line-height:1.15}
+#crew b{display:block;font:800 26px/1 "Big Shoulders Display","Sofia Sans",sans-serif;color:var(--c)}#crew b.none{color:var(--muted)}
+#crew span{font-size:14px}
+#crew button,#motion{transition:transform .12s cubic-bezier(.23,1,.32,1),border-color .12s ease}#crew button:active,#motion:active{transform:scale(.98)}
+#crew button[aria-pressed=true]{border-color:var(--c);background:#1b3454}
+#say{min-height:44px;margin:8px 0 0;font-size:15px}#say b{color:var(--c)}
+@media(hover:hover) and (pointer:fine){#crew button:hover,#motion:hover{border-color:var(--c);color:var(--ink)}}
+@media(prefers-reduced-motion:reduce){#crew button:active,#motion:active{transform:none}}
+@media(max-width:640px){h1{font-size:34px}header p{flex-basis:100%}#crew{grid-template-columns:repeat(3,minmax(0,1fr))}#say{min-height:66px}}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1><p id="sub"></p><button id="motion" type="button" aria-pressed="true">Motion on</button></header>
+<div class="stage" id="stage"><canvas id="c" width="960" height="400" role="img"></canvas></div>
+<div id="crew" role="group" aria-label="The crew and their numbers today"></div>
+<p id="say" aria-live="polite"></p>
+<script src="crew.js"></script>
+<script>
+"use strict";
+// One page, three ships: window.CREW says which one to draw and what each crew member did today.
+const D = window.CREW || {ship:"scout", crew:[]};
+const $ = i => document.getElementById(i), g = $("c").getContext("2d"), W = 960, H = 400;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+// As on the station: a device that asks for less motion gets a slow, calm scene; the button stops it entirely.
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let still = false; try { still = localStorage.getItem("station-motion") === "off"; } catch(e) {}
+let sel = -1, seen = true;
+
+const R = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h)); };
+const rnd = (n,s) => { const v=Math.sin(n*127.1+s*311.7)*43758.5453; return v-Math.floor(v); };
+const circ = (x,y,r,c) => { g.fillStyle=c; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); };
+const SKIN = ["#d9b99b","#b98d6c","#e0c3a6","#8a5f43","#c99f7e","#efd3b8"], SUIT = ["#5b7fb0","#7a5f9e","#3f8580","#a0573f","#6b7a4a","#4a5a72"];
+function person(x,y,i,col,t,hat){                       // drawn block by block, no borrowed artwork
+  const p=4, s=Math.round(Math.sin(t*5+i)), o=(a,c,w,h,k) => R(x+a*p,y+c*p,w*p,h*p,k);
+  g.fillStyle="#0007"; g.beginPath(); g.ellipse(x,y+1,18,5,0,0,7); g.fill();
+  o(-2,-4,2,4,"#1d2738"); o(1,-4,2,4,"#1d2738"); o(-3,-10,7,6,col); o(-4,-10+(s>0?-1:0),1,5,col); o(4,-10+(s<0?-1:0),1,5,col); o(-3,-5,7,1,"#0b1018");
+  o(-2,-14,5,4,SKIN[i%6]);
+  if(hat==="hard"){ o(-2,-16,5,1,"#ffb84d"); o(-3,-15,7,2,"#ffb84d"); } else { o(-3,-16,7,2,"#e8edf5"); o(-3,-14,7,1,"#9fb0c8"); }
+}
+function stars(t,v,h){ for(let i=0;i<120;i++){ const x=((rnd(i,1)*W-t*v*(1+rnd(i,3)))%W+W)%W; R(x,rnd(i,2)*h,2,2,i%5?"#8fa6c9":"#fff"); } }
+const floor = (y,a,b) => { R(0,y,W,H-y,a); for(let x=0;x<W;x+=60) R(x,y,2,H-y,b); R(0,y,W,3,b); };
+function desk(x,y,c,t,i){ R(x-34,y-16,68,10,"#33435c"); R(x-30,y-6,6,18,"#1d2738"); R(x+24,y-6,6,18,"#1d2738"); R(x-26,y-42,52,28,"#060b14");
+  for(let k=0;k<4;k++) R(x-21,y-37+k*6,8+((i*7+k*5+Math.floor(t*1.5))%5)*7,3,k?c:"#fff"); }
+function ball(k,x,y,r){                                 // one per sport, in the crew's order
+  if(k<2){ g.fillStyle=k?"#a8562e":"#8a4526"; g.beginPath(); g.ellipse(x,y,r*1.35,r*.85,0,0,7); g.fill(); R(x-r*.6,y-1,r*1.2,3,"#fff"); for(let i=-1;i<2;i++) R(x+i*6-1,y-5,3,10,"#fff"); }
+  else if(k===2){ circ(x,y,r,"#e07b2f"); R(x-r,y-1,r*2,2,"#3a1c08"); R(x-1,y-r,2,r*2,"#3a1c08"); }
+  else if(k===3){ R(x-r,y-r*.45,r*2,r*.9,"#3a475c"); R(x-r,y-r*.45,r*2,4,"#b7c4d8"); }
+  else if(k===4){ circ(x,y,r,"#f3efe4"); R(x-r*.6,y-r*.6,3,r*1.2,"#d23c32"); R(x+r*.5,y-r*.6,3,r*1.2,"#d23c32"); }
+  else { circ(x,y,r,"#f3f6fb"); circ(x,y,r*.36,"#16202e"); for(let a=0;a<5;a++) circ(x+Math.cos(a*1.256)*r*.8,y+Math.sin(a*1.256)*r*.8,r*.2,"#16202e"); }
+}
+const ROW = [80,240,400,560,720,880];
+const SHIPS = {
+  scout: {title:"Handicapper", sub:"Scout ship. Reads every price and takes the ones that pass every check.", col:"#6fe3ff", hat:"visor", desks:true,
+    at:[[110,290],[250,340],[390,268],[570,268],[710,340],[850,290]],
+    bg(t){ R(0,0,W,H,"#04070f"); stars(t,CALM?2:14,220); circ(770,70,86,"#234a6b"); circ(748,52,70,"#2f638c"); R(0,0,W,20,"#2a3952"); for(let i=0;i<5;i++) R(i*236,0,14,226,"#2a3952");
+      floor(222,"#16233a","#223654"); g.strokeStyle="#6fe3ff"; g.lineWidth=3; [60,40,20].forEach(r => { g.beginPath(); g.ellipse(480,312,r*1.6,r*.55,0,0,7); g.stroke(); });
+      g.beginPath(); g.moveTo(480,312); g.lineTo(480+Math.cos(t)*96,312+Math.sin(t)*33); g.stroke();
+      const n=Math.min(8,(D.crew[5]||{}).n||0); for(let i=0;i<n;i++) R(477+Math.cos(i*2.1)*60,309+Math.sin(i*2.1)*22,7,7,"#ffb84d"); } },   // one blip a pick on the card
+  research: {title:"Trial", sub:"Research ship. Tries a different rule in each sport, one test bay each.", col:"#c09bff", hat:"visor", desks:false,
+    at:ROW.map((x,i) => [x+34,320+(i%2)*28]),
+    bg(t){ R(0,0,W,H,"#0d0a1a"); for(let x=0;x<W;x+=80) R(x,0,3,240,"#1c1636"); floor(250,"#19142e","#2b2350");
+      ROW.forEach((x,i) => { const on=((D.crew[i]||{}).n||0)>0; R(x-44,30,88,16,"#5b4a8a"); R(x-44,226,88,24,"#5b4a8a"); R(x-36,46,72,180,on?"#c09bff44":"#c09bff1a"); R(x-36,46,6,180,"#c09bff66");
+        ball(i,x,130+Math.sin(t*1.4+i)*16,22); if(on) for(let k=0;k<4;k++) R(x-20+k*13,220-((t*30+k*40+i*17)%160),4,4,"#d9c4ff"); }); } },       // a bay lights when it has a pick
+  foundry: {title:"Factory", sub:"Foundry ship. Every price rides the belt through six stations.", col:"#ff9a5c", hat:"hard", desks:false,
+    at:ROW.map(x => [x,374]),
+    bg(t){ R(0,0,W,H,"#140b0a"); const gl=g.createLinearGradient(0,0,0,150); gl.addColorStop(0,"#ff6a2a"); gl.addColorStop(1,"#ff6a2a00"); g.globalAlpha=.35+.05*Math.sin(t*2); g.fillStyle=gl; g.fillRect(0,0,W,150); g.globalAlpha=1;
+      for(let i=0;i<4;i++){ R(60+i*250,20,120,70,"#05070d"); for(let k=0;k<9;k++) R(66+i*250+rnd(i*9+k,4)*108,26+rnd(i*9+k,5)*56,2,2,"#fff"); } R(0,104,W,14,"#4a3a36"); floor(300,"#241a1c","#3b2a2a");
+      ROW.forEach((x,i) => { const c=D.crew[i]||{}; R(x-34,170,10,110,"#4a5a72"); R(x+24,170,10,110,"#4a5a72"); R(x-40,150,80,24,"#5d6f8a");
+        for(let k=0;k<3;k++) circ(x-18+k*18,162,5,c.state==="bad"?"#ff7a6e":c.n==null?"#1a2433":c.n>0?(k===Math.floor(t*1.2+i)%3?"#7dffa8":"#2c6b49"):"#ff9a5c"); });
+      R(0,270,W,16,"#26313f"); for(let x=-40+(t*36)%40;x<W;x+=40) R(x,273,20,10,"#3c4a5e"); R(0,286,W,8,"#121a26");
+      // how many slips cross each stretch follows how many prices really got past that station
+      const top=Math.max(1,...D.crew.map(c => c.n||0));
+      for(let i=0;i<8;i++){ const x=(i*140+t*36)%(W+160)-80, s=Math.max(0,Math.min(5,Math.floor(x/160))), n=(D.crew[s]||{}).n||0; if(!n || (i%4)/4>=Math.sqrt(n/top)) continue; R(x,242,44,28,"#ffcf8a"); R(x+6,249,24,3,"#16202e"); R(x+6,256,16,3,"#16202e"); } } }
+};
+const S = SHIPS[D.ship] || SHIPS.scout;
+const num = c => c.n==null ? "" : String(c.n);
+function draw(t){
+  S.bg(t);
+  S.at.forEach((p,i) => { const c=D.crew[i]; if(!c) return; if(S.desks) desk(p[0]+46,p[1]-2,S.col,t,i);
+    const sx=S.desks?-14:Math.sin(t*.5+i*1.7)*10, px=p[0]+sx; person(px,p[1],i,sel===i?"#ffb84d":SUIT[i],t,S.hat);
+    const s=(c.name+" "+num(c)).trim(); g.font="700 17px 'Sofia Sans',sans-serif"; const w=g.measureText(s).width+14, x=Math.min(W-w-2,Math.max(2,px-w/2)), y=Math.min(H-22,p[1]+3);
+    R(x,y,w,20,sel===i?"#ffb84d":"#050a13"); g.fillStyle=sel===i?"#1a1305":"#fff"; g.fillText(s,x+7,y+15); });
+}
+let last = 0;
+function loop(ms){ if(still) return; if(seen && ms-last>33){ last=ms; draw(ms/1000*(CALM?.3:1)); } requestAnimationFrame(loop); }
+const redraw = () => { if(still) draw(3); };
+function pick(i){ sel = sel===i ? -1 : i; ui(); redraw(); }
+function ui(){
+  $("crew").querySelectorAll("button").forEach((b,i) => b.setAttribute("aria-pressed", String(i===sel)));
+  const c=D.crew[sel]; $("say").innerHTML = c ? `<b>${esc(c.name)}.</b> ${esc(c.job)} ${esc(c.note)}` : "Tap a crew member to see its job and what it did today.";
+}
+$("crew").innerHTML = D.crew.map((c,i) => `<button type="button" aria-pressed="false" data-c="${i}"><b class="${c.n==null?"none":""}">${c.n==null?"&ndash;":esc(c.n)}</b><span>${esc(c.name)}</span></button>`).join("");
+$("ttl").textContent=S.title; $("sub").textContent=S.sub; document.documentElement.style.setProperty("--c",S.col);
+$("c").setAttribute("aria-label", `${S.title}. ` + D.crew.map(c => `${c.name}: ${c.n==null?(c.word||"no slate yet"):c.n}`).join(", "));
+$("crew").addEventListener("click", e => { const b=e.target.closest("button"); if(b) pick(+b.dataset.c); });
+$("c").addEventListener("click", e => { const r=$("c").getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height;
+  let k=-1, d=70; S.at.forEach((p,i) => { const q=Math.hypot(p[0]-x,(p[1]-30-y)*.8); if(D.crew[i] && q<d){ d=q; k=i; } }); if(k>=0) pick(k); });
+function motion(){ $("motion").setAttribute("aria-pressed",String(!still)); $("motion").textContent=still?"Motion off":"Motion on"; }
+$("motion").addEventListener("click", () => { still=!still; try { localStorage.setItem("station-motion",still?"off":"on"); } catch(e) {} motion(); if(still) draw(3); else requestAnimationFrame(loop); });
+new IntersectionObserver(e => { seen=e[0].isIntersecting; }).observe($("c"));
+motion(); ui(); draw(3); if(!still) requestAnimationFrame(loop);
+if(document.fonts) document.fonts.ready.then(redraw);
+if(window.EMBED) try { const fe=window.frameElement; if(fe){ fe.title=S.title+" crew"; const fit=() => { fe.style.height=Math.ceil(document.body.getBoundingClientRect().height)+"px"; fe.setAttribute("data-fit",""); }; new ResizeObserver(fit).observe(document.body); fit(); } } catch(e) {}
+</script>
+</body>
+</html>

@@ -28,9 +28,10 @@ for _m in [
     "calc.odds", "calc.ev", "calc.kelly", "calc.units", "calc.clv",
     "apis.team_mapping", "apis.kalshi", "apis.kalshi_match",
     "apis.espn", "apis.espn_boxscore", "apis.odds", "apis.discord", "apis.splits", "apis.form", "apis.kalshi_lines", "apis.weather", "apis.injuries", "apis.openers",
-    "calc.parlay", "calc.capper", "calc.agent", "calc.reads", "calc.handicapper", "calc.filters", "calc.desk",
+    "calc.parlay", "calc.capper", "calc.agent", "calc.reads", "calc.handicapper", "calc.filters", "calc.trial", "calc.desk",
     "storage.settings", "storage.remote", "storage.picks", "storage.agent_ledger",
-    "ui.style", "ui.layout_c", "ui.system", "ui.loading", "ui.components", "ui.pages", "ui.desk_style", "ui.desk_demo", "ui.desk",
+    "ui.tote", "ui.style", "ui.layout_c", "ui.system", "ui.loading", "ui.components", "ui.pages", "ui.desk_style", "ui.desk_demo",
+    "ui.command", "ui.factory_css", "ui.factory", "ui.crew", "ui.desk", "ui.trial",
 ]:
     if _m in sys.modules:
         try:
@@ -313,7 +314,7 @@ def _sidebar_settings() -> dict:
 
 def main():
     st.set_page_config(
-        page_title="Edge v3 — the Desk",
+        page_title="Edge v3",
         page_icon=os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "favicon.png"),
         layout="wide",
         initial_sidebar_state="collapsed",
@@ -328,9 +329,11 @@ def main():
     # Top bar: brand, page tabs, live clock. Pages used to live in a sidebar
     # radio; tabs in the top bar keep every page one click away and leave
     # the sidebar for filters and settings only.
-    pages = ["Command", "Desk", "Factory", "Board", "Results", "Analysis", "Tools", "Ledger",
+    pages = ["Command", "Handicapper", "Trial", "Factory", "Board", "Results", "Analysis", "Tools", "Ledger",
              "Performance", "Calibration", "Backtest", "Settings"]
-    tb1, tb2, tb3 = st.columns([1.1, 6.2, 1.7], vertical_alignment="center")
+    from ui.crew import rename_page
+    rename_page(st.session_state)
+    tb1, tb2, tb3 = st.columns([0.9, 7.2, 1.5], vertical_alignment="center")
     with tb1:
         st.markdown(top_bar_brand_html(), unsafe_allow_html=True)
     with tb2:
@@ -361,9 +364,12 @@ def main():
             if page == "Command":
                 from ui.command import render_command
                 render_command(settings)
-            elif page == "Desk":
+            elif page == "Handicapper":
                 from ui.desk import render_desk
                 render_desk(settings)
+            elif page == "Trial":
+                from ui.trial import render_trial
+                render_trial(settings)
             elif page == "Factory":
                 from ui.factory import render_factory
                 render_factory(settings)

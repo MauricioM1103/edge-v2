@@ -539,7 +539,7 @@ function deck(){
 }
 if(window.EMBED && DK){
   document.body.classList.add("embed"); deck();
-  try { const fe=window.frameElement; if(fe){ const box=fe.parentElement, fit=() => { const h=Math.ceil(document.body.getBoundingClientRect().height)+"px"; fe.style.height=h; if(box && box.getAttribute("data-testid")==="stElementContainer") ["height","min-height","max-height","flex-basis"].forEach(k => box.style.setProperty(k,h,"important")); }; new ResizeObserver(fit).observe(document.body); fit(); } } catch(e) {}
+  try { const fe=window.frameElement; if(fe){ fe.title="Command station"; const fit=() => { fe.style.height=Math.ceil(document.body.getBoundingClientRect().height)+"px"; fe.setAttribute("data-fit",""); }; new ResizeObserver(fit).observe(document.body); fit(); } } catch(e) {}
 }
 panel(); kick();
 </script>

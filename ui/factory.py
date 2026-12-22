@@ -1,7 +1,7 @@
 """The Factory page: the six-phase pipeline made visible.
 
-Top: the line. Six stations, how many prices reached each, what each one
-stopped and which agents work there. Below: one punched ticket per pick, a hole
+Top: the foundry ship (ui/crew.py) and a list of what each station stopped.
+Below: one punched ticket per pick, a hole
 for every phase it cleared and a strike where it stopped. Then the factory's
 own record, the agents' timings, past runs and the config in force.
 
@@ -117,18 +117,6 @@ def pick_views(run: dict) -> list:
     return out
 
 
-def _crew(run: dict, n: int) -> str:
-    steps = {s["name"]: s for s in (run.get("trace") or []) if s["kind"] == "agent"}
-    lis = []
-    for a in A.for_phase(n):
-        s = steps.get(a.name)
-        state = "idle" if s is None else "off" if s["decision"] == "off" else "failed" if s["decision"] == "failed" else "ok"
-        word = {"idle": "did not run", "off": "switched off", "failed": "failed", "ok": ""}[state]
-        lis.append(f'<li class="{state}" title="{esc(a.job)}"><span class="d" aria-hidden="true"></span>'
-                   f'<span>{esc(a.title)}{(" (" + word + ")") if word else ""}</span></li>')
-    return f'<ul class="fx-crew" aria-label="Agents at this station">{"".join(lis)}</ul>'
-
-
 def _bins(run: dict, recorded: int) -> dict:
     """What each station stopped: phase -> (count, text)."""
     c = run.get("counts") or {}
@@ -156,34 +144,28 @@ def _bins(run: dict, recorded: int) -> dict:
     return out
 
 
-def line_html(run: dict, recorded: int = 0) -> str:
-    """The production line: six stations, the count that reached each, what each stopped, and its agents."""
+def stops_html(run: dict, recorded: int = 0) -> str:
+    """What each station stopped and why, as a list. It opens by itself when the run halted or an agent failed."""
     c = run.get("counts") or {}
     reached = {1: c.get("signals", 0), 2: c.get("edges", 0), 3: c.get("candidates", 0), 4: c.get("accepted", 0),
                5: c.get("slate", 0), 6: c.get("slate", 0)}
     halted = run.get("halted_at")
-    bins = _bins(run, recorded)
-    lis = []
+    broke = {s["name"] for s in run.get("trace") or [] if s["kind"] == "agent" and s["decision"] == "failed"}
+    bins, lis = _bins(run, recorded), []
     for n in range(1, 7):
         if halted and n > halted:
-            cls, count, unit, slips = "fx-st idle", "not reached", "", ""
-            bin_html = '<div class="fx-bin"><b class="zero">&nbsp;</b>the run stopped before this station</div>'
+            cls, count, text = "fx-st idle", "not reached", "the run stopped before this station"
         elif halted and n == halted:
-            cls, count, unit, slips = "fx-st halt", "Halted", "", ""
-            bin_html = f'<div class="fx-bin"><b>Stopped here</b>{esc(run.get("halt_reason"))}</div>'
+            cls, count, text = "fx-st halt", "Halted", esc(run.get("halt_reason"))
         else:
-            k = int(reached[n])
-            cls, count, unit = "fx-st", str(k), STATION_UNIT[n]
-            slips = "<i></i>" * min(k, 6) + (f'<i class="more">+{k - 6}</i>' if k > 6 else "")
-            b, text = bins[n]
-            bin_html = (f'<div class="fx-bin"><b class="{"zero" if not b else ""}">{b} stopped</b>{esc(text)}</div>' if n < 6
-                        else f'<div class="fx-bin"><b class="zero">&nbsp;</b>{esc(text)}</div>')
-        lis.append(
-            f'<li class="{cls}"><div class="fx-st-h"><div class="fx-st-n">{n}</div><div class="fx-st-nm">{NAMES[n]}</div>'
-            f'<div class="fx-st-c"> {esc(count)} </div><div class="fx-st-u">{esc(unit)}</div></div>'
-            f'<div class="fx-st-b"><div class="fx-belt" aria-hidden="true">{slips}</div>{bin_html}</div>{_crew(run, n)}</li>')
+            b, why = bins[n]
+            cls, count = "fx-st", f"{int(reached[n])} {STATION_UNIT[n]}"
+            text = f"<b>{b} stopped</b> {esc(why)}" if n < 6 and b else esc(why)
+        bad = "".join(f'<em>{esc(a.title)} failed</em>' for a in A.for_phase(n) if a.name in broke)
+        lis.append(f'<li class="{cls}"><span class="fx-st-nm">{NAMES[n]}</span><span class="fx-st-c"> {esc(count)} </span><span class="fx-st-w">{text}{bad}</span></li>')
     empty = '<p class="fx-none">No prices on the board to work with right now.</p>' if not halted and not c.get("signals") else ""
-    return f'<ol class="fx-line" aria-label="The six phases of the last run">{"".join(lis)}</ol>{empty}'
+    return (f'<details class="fx-more"{" open" if halted or broke else ""}><summary>What each station stopped, and why</summary>'
+            f'<div><ol class="fx-stops">{"".join(lis)}</ol></div></details>{empty}')
 
 
 def _punch_html(v: dict) -> str:
@@ -310,7 +292,7 @@ def config_html(cfg: dict) -> str:
     binding = ", ".join(_label(g) for g in cfg["binding_gates"])
     soft = ", ".join(_label(g) for g in G.GATES if g not in cfg["binding_gates"])
     hr = cfg["human_review"]
-    rows = [("Mode", "Shadow: runs beside the agent and changes nothing on the Desk" if cfg["mode"] == "shadow" else "Live"),
+    rows = [("Mode", "Shadow: runs beside the agent and changes nothing on the Handicapper's card" if cfg["mode"] == "shadow" else "Live"),
             ("Price range", f'{cfg["price_min"]:.2f} to {cfg["price_max"]:.2f}'), ("Least fair chance", f'{cfg["min_fair"] * 100:.0f}%'),
             ("Worst price against the sharp line", f'{cfg["max_price_gap_points"]:g} pts'),
             ("Stakes by confidence", ", ".join(f'{k}: {v:g}u' for k, v in sorted(cfg["stake_ladder"].items()))),
@@ -358,17 +340,18 @@ def render_factory(settings: dict):
     from factory import learn, trace as T
     from storage import agent_ledger
     from ui.components import html
+    from ui import crew as W
     from ui.desk import desk_state, ruler_html
 
     html(CSS)
     demo = st.query_params.get("demo") == "1"
-    ledger = []
+    ledger, feed = [], ""
     if demo:
         fac = _demo_run(st)
         html('<div class="hint warn"><strong>Example slate.</strong> These games are made up to show the layout. '
              'Nothing here is recorded. Remove <code>?demo=1</code> from the address for the live factory.</div>')
     else:
-        desk_state(settings)                      # the scan; the factory runs beside it on the same rows
+        feed = desk_state(settings)["feed"]       # the scan; the factory runs beside it on the same rows
         fac = st.session_state.get("_factory_last")
         try:
             ledger = agent_ledger.list_picks()
@@ -376,32 +359,35 @@ def render_factory(settings: dict):
             ledger = []
     fac = fac or {}
     run, cfg = fac.get("run"), fac.get("config")
+    W.draw_ship("foundry", W.factory_crew(run))
+    if feed:
+        html(f'<div class="hint err">{esc(feed)}</div>')
     stats = ""
     if run:
         stats = (f'<dl class="fx-stats"><div><dt>on the slate</dt><dd>{run["counts"]["slate"]}</dd></div>'
                  f'<div><dt>units at risk</dt><dd>{(run["envelopes"].get("FinalSlate") or {}).get("total_exposure_units", 0):g}</dd></div>'
                  f'<div><dt>agents, errors</dt><dd>{len(A.REGISTRY)}, {run["errors"]}</dd></div>'
                  f'<div><dt>last run</dt><dd>{run["ms"]:.0f} ms</dd></div></dl>')
-    html('<header class="fx-head"><div><div class="fx-h1" role="heading" aria-level="1">Factory'
+    html('<header class="fx-head"><div><div class="fx-h1" role="heading" aria-level="1">Today\'s run'
          '<span class="fx-mode">Shadow: runs beside the agent</span></div>'
          '<p class="fx-sub">Every price goes through six phases. Agents propose at each one; code checks their work, '
-         'and only the gates can accept a pick. The Desk and the agent\'s record are not changed by anything here.</p></div>'
+         'and only the gates can accept a pick. The Handicapper\'s card and record are not changed by anything here.</p></div>'
          f'{stats}</header>')
     if fac.get("error"):
         html(f'<div class="hint err">{esc(fac["error"])}</div>')
     if not run:
         if not fac.get("error"):
-            html('<div class="hint warn">The factory has not run yet: the board has not been read on this visit. '
-                 'Reload the page once the slate has loaded.</div>')
-        return
+            html('<div class="hint warn">The factory has no run to show: the last look at the board found no prices. '
+                 'Its record so far is below.</div>')
     mine = learn.factory_rows(ledger)
-    on_slate = {p["pick_key"] for p in (run["envelopes"].get("FinalSlate") or {}).get("items") or []}
-    recorded = {p.get("pick_key") for p in mine if p.get("pick_key") in on_slate}
-    html(line_html(run, recorded=int(fac.get("new") or 0)))
-    html(compare_html(fac.get("compare")))
-    html(tickets_html(run, recorded=recorded))
-    if not demo:
-        _approvals(st, run)
+    if run:
+        on_slate = {p["pick_key"] for p in (run["envelopes"].get("FinalSlate") or {}).get("items") or []}
+        recorded = {p.get("pick_key") for p in mine if p.get("pick_key") in on_slate}
+        html(stops_html(run, recorded=int(fac.get("new") or 0)))
+        html(compare_html(fac.get("compare")))
+        html(tickets_html(run, recorded=recorded))
+        if not demo:
+            _approvals(st, run)
 
     html('<div class="fx-h2">The factory\'s own record<small>its picks, written down before each game; kept apart from the agent\'s</small></div>')
     html(ruler_html(learn.record(ledger), "Units won in shadow", "the factory's slate, graded like the agent's picks"))
@@ -414,7 +400,9 @@ def render_factory(settings: dict):
             seen.add(r.get("run_id"))
             runs.append(r)
     runs.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
-    html(f'<details class="fx-more"><summary>Agents on this run ({len(A.REGISTRY)})</summary><div>{agents_html(run)}</div></details>'
-         f'<details class="fx-more"><summary>Gates on this run ({len(G.GATES)})</summary><div>{gates_html(run)}</div></details>'
-         f'<details class="fx-more"><summary>Past runs ({len(runs[:20])})</summary><div>{history_html(runs[:20])}</div></details>'
+    if run:
+        html(f'<details class="fx-more"><summary>Agents on this run ({len(A.REGISTRY)})</summary><div>{agents_html(run)}</div></details>'
+             f'<details class="fx-more"><summary>Gates on this run ({len(G.GATES)})</summary><div>{gates_html(run)}</div></details>')
+    html(f'<details class="fx-more"><summary>Past runs ({len(runs[:20])})</summary><div>{history_html(runs[:20])}</div></details>'
          + (f'<details class="fx-more"><summary>Settings in force</summary><div>{config_html(cfg)}</div></details>' if cfg else ""))
+    html(W.panel_html("factory", W.load_results()))

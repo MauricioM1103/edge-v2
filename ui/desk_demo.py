@@ -1,4 +1,4 @@
-"""Example slate for the Desk (open the app with ?demo=1).
+"""Example slate for the crew tabs (open the app with ?demo=1).
 
 Made-up games run through the real agent (calc.handicapper.assess and cap),
 so the layout can be looked at on a day with no games. Nothing here is
@@ -11,6 +11,7 @@ from typing import List
 
 from calc import filters as F
 from calc import handicapper as H
+from calc import trial as T
 
 
 def _r(v, t):
@@ -63,7 +64,7 @@ _SLATE = [
 
 def demo_rows() -> List[dict]:
     now = datetime.now(timezone.utc)
-    rows, passed = [], []
+    rows, passed, tried = [], [], []
     for i, (sport, away, home, market, label, side, point, price, fair, book, form, reads, splits) in enumerate(_SLATE):
         e = {"event_id": f"demo-{away}-{home}", "matchup": f"{away} @ {home}", "home_team": home, "away_team": away,
              "market": market, "side_label": label, "picked_side_key": side, "point": point, "price": price, "book": book,
@@ -80,8 +81,13 @@ def demo_rows() -> List[dict]:
         e["capper"].update(units=0.0, taken=False, dec=b["dec"], fair=b["fair"], edge_pp=b["edge_pp"], market=b["market"], side=b["side"])
         if a["passes"]:
             passed.append(dict(b, _units=a["units"]))
+        r = T.takes(b, (form or {}).get("verdict"), a["checks_for"] or 0, a["checks_against"] or 0)
+        if r:
+            tried.append(dict(b, _trial={"key": T.KEY, "rule": r["name"], "form": (form or {}).get("verdict"), "reads": a["reads"]}))
         rows.append(e)
     for b in H.cap(passed):
         b["_edge"]["agent_pick"] = True
         b["_edge"]["capper"].update(units=float(b["_units"]), taken=True)
+    for b in T.one_per_game(tried):
+        b["_edge"]["trial_pick"] = b["_trial"]
     return rows
