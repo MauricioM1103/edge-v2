@@ -5390,6 +5390,8 @@ def _render_filter_backtest():
 
 def render_backtest(settings: dict):
     brand_bar("Backtest · 30-day simulated performance")
+    from ui import kalshi_flow
+    kalshi_flow.render()
     _render_filter_backtest()
     st.markdown("### Historical-odds simulation")
 

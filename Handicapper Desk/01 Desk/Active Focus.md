@@ -20,7 +20,7 @@ What the desk is working on now. This note holds research work only. Real picks 
 
 ## Not being pursued
 
-Quoting during play, joining the best bid and ask in one market, the classic formula as pasted. Reasons are in [[Findings]].
+Quoting during play, joining the best bid and ask in one market, the classic formula as pasted. Reasons are in [[Findings]]. Following sharp money on Kalshi: ten rules, none paid. See [[Kalshi sharp-money tests]].
 
 ## Everything still open
 

@@ -25,7 +25,7 @@ The fields and tags the live tables depend on. Change a name here and in `tools/
 
 ## family
 
-`market-making` or `sportsbook`. On every strategy, backtest, model and insight.
+`market-making` or `sportsbook`. On every strategy, backtest, model and insight. A backtest of betting on Kalshi order flow is `order-flow`.
 
 ## status
 

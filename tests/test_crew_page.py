@@ -155,7 +155,7 @@ def test_ship():
 
 def test_scene_height():
     print("== no gap left behind when leaving a scene")
-    for name in ("index.html", "ship.html"):
+    for name in ("index.html", "ship.html", "sharp.html"):
         page = open(os.path.join(ROOT, "command", name), encoding="utf-8").read()
         check(f"{name} sizes its own frame and never the box around it", 'setAttribute("data-fit"' in page and "parentElement" not in page)
 

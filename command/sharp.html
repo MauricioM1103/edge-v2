@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sharp money on Kalshi</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Sofia+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0D1A2B;--card:#132640;--well:#091322;--rule:#33507A;--ink:#E8EDF5;--muted:#9FB0C8;--amber:#FFB84D;--blue:#7CC7FF}
+*{box-sizing:border-box}html{color-scheme:dark}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Sofia Sans","Segoe UI",sans-serif}
+body{padding:2px 2px 10px}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+h1,h2,.say b{font-family:"Big Shoulders Display","Sofia Sans",sans-serif;font-weight:800;margin:0}
+h1{font-size:42px;line-height:.95}h2{font-size:28px;line-height:1.05;margin:30px 0 8px}
+header{display:flex;align-items:end;gap:6px 16px;flex-wrap:wrap;margin:0 0 12px}header p{margin:0 auto 0 0;color:var(--muted)}
+#motion{min-height:44px;padding:0 12px;color:var(--muted);border:1px solid var(--rule);border-radius:4px;font-size:14px;transition:transform .12s cubic-bezier(.23,1,.32,1)}
+.scene{position:relative;border-radius:4px 4px 0 0;overflow:hidden}canvas{display:block;width:100%;image-rendering:pixelated}
+.pans{display:grid;grid-template-columns:1fr 1fr;background:var(--card);padding:10px 14px 0;text-align:center;font-size:14px;color:var(--muted)}
+.pans b{display:block;font:800 30px/1 "Big Shoulders Display","Sofia Sans",sans-serif;color:var(--amber)}.pans div+div b{color:var(--blue)}
+.ctl{padding:12px 14px 16px;background:var(--card)}.ctl label{font-weight:700}
+input[type=range]{display:block;width:100%;height:44px;margin:0;accent-color:var(--amber);cursor:pointer}
+.ends{display:flex;justify-content:space-between;color:var(--muted);font-size:14px}
+.bar{display:grid;grid-template-columns:104px 1fr 56px;gap:10px;align-items:center;margin-top:10px}.bar div{height:24px;background:var(--well);overflow:hidden;border-radius:0 4px 4px 0}
+.bar i{display:block;width:100%;height:100%;transform-origin:left;transition:transform .2s cubic-bezier(.23,1,.32,1)}.bar strong{text-align:right;font-variant-numeric:tabular-nums}
+.say{margin:0;background:var(--card);border-top:1px solid var(--rule);padding:12px 14px 14px;border-radius:0 0 4px 4px;min-height:124px;max-width:none}.say b{display:block;font-size:24px;line-height:1.1;margin-bottom:4px}.say span{display:block;max-width:72ch}
+#line{position:absolute;left:6px;font-size:14px;font-weight:700;line-height:1;color:var(--amber);background:#0a1524;padding:2px 4px;pointer-events:none;transform:translateY(-100%)}
+#pick{display:grid;grid-template-columns:repeat(10,1fr);background:var(--card)}#pick button{min-height:48px;font-weight:700;border-bottom:3px solid transparent}
+#pick button[aria-pressed=true]{border-color:var(--amber);background:#1b3454}#pick button:focus-visible{outline-offset:-3px}#depth canvas{cursor:pointer}
+details{border:1px solid var(--rule);border-radius:4px;margin-top:12px;padding:0 14px}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;justify-content:space-between}
+summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}details[open] summary::after{transform:rotate(-135deg)}
+details ul{margin:0 0 14px;padding-left:18px;max-width:76ch}details li{margin-top:6px;color:#C4D0E2}
+table{width:100%;border-collapse:collapse;margin:0 0 12px;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:7px 0 7px 8px;text-align:right;border-top:1px solid #223650}thead th{border:0;color:var(--muted);font-weight:600;vertical-align:bottom}tbody th,thead th:first-child{text-align:left;padding-left:0;font-weight:600}
+@media(hover:hover) and (pointer:fine){#motion:hover{color:var(--ink);border-color:var(--muted)}#pick button:hover{background:#1b3454}}#motion:active{transform:scale(.98)}
+@media(max-width:640px){h1{font-size:34px}header p{flex-basis:100%}.bar{grid-template-columns:88px 1fr 54px}.say{min-height:196px}.wide{display:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}#motion:active{transform:none}}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1><p id="sub"></p><button id="motion" type="button" aria-pressed="true">Motion on</button></header>
+
+<section id="scale" aria-labelledby="h-scale">
+<h2 id="h-scale" style="margin-top:20px">When the money and the bets disagree</h2>
+<div class="scene"><canvas id="cs" role="img"></canvas></div>
+<div class="pans"><div><b id="m"></b>of the money</div><div><b id="b"></b>of the bets</div></div>
+<div class="ctl"><label for="gap">Gap between money and bets</label><input id="gap" type="range" min="0" step="1"><div class="ends"><span>they match</span><span>big money, few bets</span></div>
+<div class="bar"><span>Price said</span><div><i id="b1" style="background:#7f93b3"></i></div><strong id="n1"></strong></div>
+<div class="bar"><span>Won</span><div><i id="b2" style="background:var(--blue)"></i></div><strong id="n2"></strong></div>
+<div class="bar"><span>To profit</span><div><i id="b3" style="background:var(--amber)"></i></div><strong id="n3"></strong></div></div>
+<p class="say" id="ss" aria-live="polite"></p>
+</section>
+
+<section id="depth" aria-labelledby="h-depth">
+<h2 id="h-depth"></h2>
+<div class="scene"><canvas id="cd" role="img"></canvas><span id="line">break even</span></div>
+<div id="pick" role="group" aria-label="Choose a test"></div>
+<p class="say" id="sd" aria-live="polite"></p>
+</section>
+
+<details><summary>All ten tests in a table</summary><table><thead><tr><th scope="col">Test</th><th scope="col">Bets</th><th scope="col" class="wide">Won</th><th scope="col" class="wide">Needed</th><th scope="col">Per $1</th><th scope="col">Likely range</th></tr></thead><tbody id="rows"></tbody></table></details>
+<details><summary>What this can and cannot tell you</summary><ul id="notes"></ul></details>
+
+<script src="flow.js"></script>
+<script>
+"use strict";
+// The results are handed in as window.FLOW; every number on the page comes from there.
+const F = window.FLOW, T = F.tests, G = F.gap, $ = i => document.getElementById(i);
+const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let still = CALM; try { still = still || localStorage.getItem("station-motion") === "off"; } catch(e) {}      // the same switch as the ships
+let step = G.length-1, cur = 1, tick = 0, tilt = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cents = v => (v>0?"+":v<0?"\u2212":"")+Math.abs(v).toFixed(1)+"\u00a2", num = v => v.toLocaleString("en-US");
+const fit = (c,h) => { const s=c.clientWidth<600?2:3, w=Math.max(1,Math.floor(c.clientWidth/s)); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; } return [c.getContext("2d"),w,h]; };
+const R = (g,c,x,y,w,h) => { g.fillStyle=c; g.fillRect(Math.round(x),Math.round(y),w,h); };
+
+function person(g,x,y,c){ R(g,"#e8c39e",x+1,y,2,2); R(g,c,x,y+2,4,4); R(g,"#4a6a94",x,y+6,1,2); R(g,"#4a6a94",x+3,y+6,1,2); }
+function drawScale(){                                     // gold bars weigh the money, people weigh the bets: 5% each
+  const [g,w,h]=fit($("cs"),100), d=G[step], m=Math.round(w/2), t=Math.round(tilt), half=Math.round(Math.min(w*.32,110));
+  R(g,"#0a1524",0,0,w,h); R(g,"#1b3454",0,h-8,w,8); R(g,"#FFB84D",m-2,22,4,h-34); R(g,"#FFB84D",m-14,h-12,28,4); R(g,"#FFB84D",m-4,18,8,8);
+  for(let i=-half;i<=half;i+=2) R(g,"#E8EDF5",m+i,24-Math.round(i/half*t),2,2);
+  const L=m-half, P=m+half, ly=76+t, py=76-t;
+  [[L,ly,24+t],[P,py,24-t]].forEach(([x,y,b]) => { for(let q=b;q<y;q+=3) R(g,"#7f93b3",x,q,1,2); R(g,"#E8EDF5",x-30,y,60,2); });
+  for(let i=0;i<Math.round(d.money/5);i++){ const r=Math.floor(i/6), x=L-28+(i%6)*9+(r%2)*2; R(g,"#FFB84D",x,ly-5-r*6,8,5); R(g,"#c98620",x,ly-1-r*6,8,1); }
+  for(let i=0;i<Math.round(d.bets/5);i++) person(g,P-28+(i%8)*7,py-8-Math.floor(i/8)*9,["#7CC7FF","#6fa8d8","#93b7e6"][i%3]);
+}
+const TOP = Math.max(1,...T.map(t => t.hi==null?t.pays:t.hi)), LOW = Math.min(-1,...T.map(t => t.lo==null?t.pays:t.lo)), DH = 140;
+const Y = v => 12+(TOP-v)/(TOP-LOW)*(DH-20);              // every range fits, whatever the results
+function drawDepth(){
+  const [g,w,h]=fit($("cd"),DH), sf=Math.round(Y(0));
+  R(g,"#0a1524",0,0,w,sf); for(let i=0;i<24;i++) R(g,"#3a5478",(i*67)%w,(i*29)%Math.max(1,sf-14),1,1);
+  const deep=Math.ceil((h-sf)/4); ["#12406b","#0f3559","#0c2a48","#091f37"].forEach((c,i) => R(g,c,0,sf+i*deep,w,deep));
+  for(let x=0;x<w;x+=8) R(g,"#FFB84D",x,sf+((x/8+Math.floor(tick/14))%2),5,1);
+  const st=w/10, k=Math.min(1,st/25);
+  T.forEach((t,i) => { const x=st*(i+.5), y=Math.round(Y(t.pays))+(still?0:Math.round(Math.sin(tick/22+i))), on=t.k===cur, c=on?"#FFB84D":"#9FB0C8", b=Math.round(8*k);
+    if(t.hi!=null){ for(let q=Y(t.hi);q<Y(t.lo);q+=4) R(g,on?"#FFB84D":"#5d7ba6",x,q,1,2); R(g,c,x-2,Y(t.hi),5,1); R(g,c,x-2,Y(t.lo),5,1); }
+    R(g,c,x-b,y-3,2*b,6); R(g,c,x-b+2,y-4,2*b-4,8); R(g,c,x-2,y-8,5,4); R(g,c,x+1,y-11,1,3); [-4,0,4].forEach(o => R(g,"#0D1A2B",x+o,y-1,2,2)); R(g,c,x-b-2,y-2,2,4);
+    if(on&&!still) for(let n=0;n<3;n++) R(g,"#cfe6ff",x-b-4-n*3,y-6-((tick/3+n*7)%16),1,1); });
+  $("line").style.top=(sf*$("cd").clientHeight/h-3)+"px";
+}
+const goal = () => (G[step].money-G[step].bets)/7;
+function showScale(){
+  const d=G[step], beat=d.win>=d.need, off=Math.abs(d.win-d.said), luck=d.luck!=null&&off<=d.luck;
+  $("m").textContent=d.money+"%"; $("b").textContent=d.bets+"%";
+  $("gap").setAttribute("aria-valuetext",`Money share ${d.lo} to ${d.hi} points above bet share`);
+  [["1",d.said],["2",d.win],["3",d.need]].forEach(([i,v]) => { $("b"+i).style.transform=`scaleX(${v/100})`; $("n"+i).textContent=v.toFixed(1)+"%"; });
+  $("cs").setAttribute("aria-label",`A balance: gold bars for ${d.money}% of the money on one side, people for ${d.bets}% of the bets on the other`);
+  $("ss").innerHTML=`<b>${beat?"Here the money side paid":luck?"The price already knew":d.win<d.said?"The price was too high":"Close, but not enough to pay"}</b><span>In ${num(d.n)} games with a gap of ${d.lo} to ${d.hi} points, the side with a bigger share of the money than of the bets won ${d.win.toFixed(1)}%. Its price said ${d.said.toFixed(1)}%${luck?", a difference luck explains":""}. After costs it needed ${d.need.toFixed(1)}%.</span>`;
+  if(still||tilt==null) tilt=goal();
+  drawScale();
+}
+const CALL = {loss:"That is a clear loss.", unclear:"The range includes zero, so this one is too close to call.", gain:"The whole range is above zero."};
+function showDepth(){
+  [...$("pick").children].forEach((b,i) => b.setAttribute("aria-pressed",T[i].k===cur));
+  const t=T.find(t => t.k===cur);
+  $("sd").innerHTML=`<b>${t.k}. ${esc(t.name)}: ${cents(t.pays)} per $1 contract</b><span>${esc(t.how)} It won ${t.win.toFixed(1)}% of ${num(t.n)} bets and needed ${t.need.toFixed(1)}%.${t.hi==null?"":` Likely range ${cents(t.lo)} to ${cents(t.hi)}.`} ${CALL[t.call]}</span>`;
+  drawDepth();
+}
+const under = T.filter(t => t.pays<0).length;
+$("ttl").textContent=F.title;
+$("sub").textContent=`Ten rules for following Kalshi money, scored on ${num(F.games)} games since ${F.since}.`;
+$("h-depth").textContent=under===10?"All ten tests finished under water":`${under} of ten tests finished under water`;
+$("cd").setAttribute("aria-label",`Ten submarines, one per test. ${under} sit below the break-even surface. The table below has every number.`);
+$("gap").max=G.length-1; $("gap").value=step;
+$("gap").addEventListener("input", e => { step=+e.target.value; showScale(); });
+T.forEach(t => { const b=document.createElement("button"); b.type="button"; b.textContent=t.k; b.setAttribute("aria-label",`${t.k}. ${t.name}`); b.addEventListener("click",() => { cur=t.k; showDepth(); }); $("pick").append(b); });
+$("cd").addEventListener("click", e => { const r=$("cd").getBoundingClientRect(); cur=T[Math.min(9,Math.max(0,Math.floor((e.clientX-r.left)/r.width*10)))].k; showDepth(); });
+$("rows").innerHTML=T.map(t => `<tr><th scope="row">${t.k}. ${esc(t.name)}</th><td>${num(t.n)}</td><td class="wide">${t.win.toFixed(1)}%</td><td class="wide">${t.need.toFixed(1)}%</td><td>${cents(t.pays)}</td><td>${t.hi==null?"none":cents(t.lo)+" to "+cents(t.hi)}</td></tr>`).join("");
+$("notes").innerHTML=[
+  `The rules were set on ${num(F.tuned)} earlier games, then scored once on games they had never seen.`,
+  ...(F.unproven?[`For ${F.unproven} of the ten, no setting held up on those earlier games, so they were scored with the first setting on the list.`]:[]),
+  `Not every game got a bet. The busiest test bet on ${num(F.most)} of them; the rest had too little trading, too wide a price, or no signal.`,
+  "Costs are Kalshi's asking price plus its fee, one contract per bet. Fee rounding is left out and could make small bets slightly worse.",
+  "Game winners only, not spreads or totals.",
+  "Kalshi shows trades but not who made them. This follows aggressive money, which may or may not be sharp bettors.",
+  "The gap chart describes the same games after the tests were scored. It is not an eleventh test.",
+  "\"Likely range\" is a 90% range.",
+].map(n => `<li>${esc(n)}</li>`).join("");
+
+const label = () => { $("motion").textContent=still?"Motion off":"Motion on"; $("motion").setAttribute("aria-pressed",String(!still)); };
+let last=0; const seen={cs:true,cd:true};
+function loop(ms){ if(still) return; if(ms-last>66){ last=ms; tick++; const d=goal()-tilt; if(Math.abs(d)>.05&&seen.cs){ tilt+=d*.35; drawScale(); } if(seen.cd) drawDepth(); } requestAnimationFrame(loop); }
+$("motion").addEventListener("click", () => { still=!still; try { localStorage.setItem("station-motion",still?"off":"on"); } catch(e) {} label(); tilt=goal(); drawScale(); drawDepth(); if(!still) requestAnimationFrame(loop); });
+const eye=new IntersectionObserver(es => es.forEach(e => { seen[e.target.id]=e.isIntersecting; })); eye.observe($("cs")); eye.observe($("cd"));
+label(); showScale(); showDepth(); if(!still) requestAnimationFrame(loop);
+new ResizeObserver(() => { drawScale(); drawDepth(); }).observe($("cs"));
+if(window.EMBED) try { const fe=window.frameElement; if(fe){ fe.title="Kalshi sharp-money backtest"; const size=() => { fe.style.height=Math.ceil(document.body.getBoundingClientRect().height)+"px"; fe.setAttribute("data-fit",""); }; new ResizeObserver(size).observe(document.body); size(); } } catch(e) {}
+</script>
+</body>
+</html>
