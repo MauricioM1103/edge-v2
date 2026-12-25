@@ -95,6 +95,33 @@ def test_form():
           form.check_pick(games, "Atlanta Hawks", "Philadelphia 76ers", "spreads", "home", -9.5)["verdict"] == "contradicts")
 
 
+def test_every_page():
+    print("== every page of the list")
+    import tempfile
+    ml = lambda t: [("Moneyline", [row(t, "-110", 60, 40)])]  # noqa: E731
+    links = "".join(f'<a href="?tb_eg=1&#038;tb_page={i}">{i}</a>' for i in (1, 2, 3))
+    pages = {i: game(f"A{i} @ B{i}", "Fri 1/2 · 7:30 PM ET", ml(f"B{i}")) + links for i in (1, 2, 3)}
+    pages[2] += game("A1 @ B1", "Fri 1/2 · 7:30 PM ET", ml("B1"))      # moved down a page between two reads
+    old, old_dir = splits._get, splits._CACHE_DIR
+    splits._CACHE_DIR = tempfile.mkdtemp()
+    try:
+        splits._get = lambda league, window, n: pages[n]
+        got = [g["home"] for g in splits.fetch("nhl")]
+        check("games from all three pages, each once, in order", got == ["B1", "B2", "B3"], str(got))
+
+        def broken(league, window, n):
+            if n == 2:
+                raise OSError("down")
+            return pages[n]
+        splits._get = broken
+        got = [g["home"] for g in splits.fetch("nba")]
+        check("a page that fails does not lose the others", got == ["B1", "B3"], str(got))
+        check("and the app says the list is incomplete", "nba" in splits.status_line() and "page" in splits.status_line(), splits.status_line())
+    finally:
+        splits._get, splits._CACHE_DIR = old, old_dir
+        splits.STATUS.clear()
+
+
 def test_agent_uses_them():
     print("== handicapper with money and form")
     bet = F.from_edge({"event_id": "e", "market": "totals", "side_label": "Under 227.5", "fair_prob": 0.53, "price": -105,
@@ -135,6 +162,7 @@ def test_agent_uses_them():
 if __name__ == "__main__":
     test_splits()
     test_form()
+    test_every_page()
     test_agent_uses_them()
     print(f"\n{'ALL PASS' if FAILS == 0 else f'{FAILS} FAILED'}")
     sys.exit(1 if FAILS else 0)

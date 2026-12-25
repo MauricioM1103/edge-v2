@@ -21,17 +21,19 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-URL = "https://dknetwork.draftkings.com/draftkings-sportsbook-betting-splits/?tb_eg={league}&tb_edate={window}"
+URL = "https://dknetwork.draftkings.com/draftkings-sportsbook-betting-splits/?tb_eg={league}&tb_edate={window}&tb_page={page}"
 #: App sport key -> DraftKings event-group id (from the page's league menu).
 LEAGUES = {
     "nfl": 88808, "nba": 42648, "nhl": 42133, "mlb": 84240, "wnba": 94682, "ufc": 9034,
     "ncaaf": 87637, "ncaab": 92483, "ncaaw": 36647, "epl": 40253, "ucl": 40685, "uel": 41410, "mls": 89345,
 }
 CACHE_TTL_S = 20 * 60
+MAX_PAGES = 30         # the page lists ten games at a time
 SHARP_GAP = 10       # handle% minus bets%, in points, to call a side "sharp money"
 PUBLIC_BETS = 60     # bets% at or above this, with the money lagging, is the public side
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -95,6 +97,38 @@ def parse(page: str) -> List[dict]:
     return games
 
 
+def _get(league: int, window: str, n: int) -> str:
+    req = Request(URL.format(league=league, window=window, page=n), headers={"User-Agent": _UA})
+    with urlopen(req, timeout=12) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def last_page(page: str) -> int:
+    return min(MAX_PAGES, max([1] + [int(x) for x in re.findall(r"tb_page=(\d+)", page)]))
+
+
+def _all_pages(league: int, window: str) -> tuple:
+    """(games from every page, how many pages failed). Raises when the first page does."""
+    first = _get(league, window, 1)
+
+    def rest(n):
+        try:
+            return _get(league, window, n)
+        except (OSError, ValueError):            # URLError and timeouts are OSErrors
+            return None
+    more = range(2, last_page(first) + 1)
+    with ThreadPoolExecutor(4) as ex:
+        pages = [first] + (list(ex.map(rest, more)) if more else [])
+    games, seen = [], set()
+    for p in pages:
+        for g in parse(p) if p else []:
+            k = (g["away"], g["home"], g["when"])
+            if k not in seen:
+                seen.add(k)
+                games.append(g)
+    return games, sum(p is None for p in pages)
+
+
 def fetch(sport: str, window: str = "n7days", max_age_s: int = CACHE_TTL_S) -> List[dict]:
     """Splits for one sport, cached on disk for 20 minutes. [] when unavailable."""
     league = LEAGUES.get((sport or "").lower())
@@ -107,11 +141,9 @@ def fetch(sport: str, window: str = "n7days", max_age_s: int = CACHE_TTL_S) -> L
     except (OSError, ValueError):
         pass
     try:
-        req = Request(URL.format(league=league, window=window), headers={"User-Agent": _UA})
-        with urlopen(req, timeout=12) as resp:
-            page = resp.read().decode("utf-8", "replace")
-        games = parse(page)
-        STATUS[sport] = {"at": time.time(), "ok": True, "games": len(games), "error": None}
+        games, missed = _all_pages(league, window)
+        STATUS[sport] = {"at": time.time(), "ok": not missed, "games": len(games),
+                         "error": f"{missed} page{'s' if missed != 1 else ''} did not load" if missed else None}
         os.makedirs(_CACHE_DIR, exist_ok=True)
         tmp = f"{path}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
