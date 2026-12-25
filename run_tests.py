@@ -3,13 +3,21 @@
     python run_tests.py            # everything, including the live ESPN check
     python run_tests.py --offline  # no network (what CI and the pre-push check use)
 
-Each tests/test_*.py is a standalone script that exits non-zero on failure.
+Most tests/test_*.py files are standalone scripts that exit non-zero on failure.
+A file with no __main__ block is a pytest file and is run with pytest. A file
+that ends without running a single check counts as a failure.
 """
 import glob
 import os
+import re
 import subprocess
 import sys
 import time
+
+
+def is_script(path: str) -> bool:
+    with open(path, encoding="utf-8") as fh:
+        return "__main__" in fh.read()
 
 
 def main() -> int:
@@ -26,18 +34,25 @@ def main() -> int:
     total_pass = total_fail = 0
     for f in files:
         t0 = time.time()
-        r = subprocess.run([sys.executable, f], cwd=here, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        script = is_script(f)
+        cmd = [sys.executable, f] if script else [sys.executable, "-m", "pytest", "-q", f]
+        r = subprocess.run(cmd, cwd=here, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
         out = r.stdout or ""
-        p, x = out.count("[PASS]"), out.count("[FAIL]")
+        if script:
+            p, x = out.count("[PASS]"), out.count("[FAIL]")
+        else:
+            p, x = (sum(map(int, re.findall(rf"(\d+) {w}", out))) for w in ("passed", "(?:failed|error)"))
         total_pass += p
         total_fail += x
-        ok = r.returncode == 0
+        ok = r.returncode == 0 and p + x > 0
         print(f"{'ok  ' if ok else 'FAIL'}  {os.path.basename(f):28s} {p:3d} passed {x:2d} failed  {time.time() - t0:4.1f}s")
         if not ok:
             failed.append(f)
             for line in out.splitlines():
-                if "[FAIL]" in line:
+                if "[FAIL]" in line or line.startswith(("FAILED ", "ERROR ")):
                     print("      " + line.strip())
+            if p + x == 0:
+                print("      ran no checks")
             if r.stderr:
                 print("      " + r.stderr.strip().splitlines()[-1])
     mode = "offline" if offline else "with live checks"
