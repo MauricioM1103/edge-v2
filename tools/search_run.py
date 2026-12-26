@@ -9,10 +9,12 @@
     python tools/search_run.py show --rank clv --row 92    # write up any method that was tried
     python tools/search_run.py final                 # one look at the sealed leagues, only for a method that met the targets
 
-Options: --pool soccer|us   --config my.json   --jobs 8   --out folder
+Options: --pool soccer|us   --config my.json   --jobs 5   --out folder   --since 2023-08-01
+Bets are scored from --since on (backtest/window.py); earlier games only train. The first search, scored from September
+2021, is in <pool>/ and <pool>_clv/.
 my.json changes any field of backtest/search/config.py, for example
     {"test_months": 6, "windows": ["expanding"], "rounds": 60, "targets": {"roi": 0.08, "bets": 500}}
-Results: .odds_cache/search/<pool>/ or <pool>_clv/
+Results: .odds_cache/search/<pool>_3y/ or <pool>_clv_3y/
 """
 from __future__ import annotations
 
@@ -32,6 +34,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+from backtest import window as W  # noqa: E402
 from backtest.search import data as D, engine as E, loop as L, report as R  # noqa: E402
 from backtest.search.config import Config  # noqa: E402
 
@@ -62,17 +65,21 @@ def main():
     a.add_argument("--config")
     a.add_argument("--row", type=int, help="for show: the row of tried.csv, counted from 0")
     a.add_argument("--rank", choices=("profit", "clv"))
-    a.add_argument("--jobs", type=int, default=8)
+    a.add_argument("--jobs", type=int, default=5)
+    a.add_argument("--since", default=W.START, help="first day scored; US prices start in October 2023, so there one month of history is enough")
     a.add_argument("--out")
     a = a.parse_args()
     cfg, t = Config.load(a.config), time.time()
+    cfg = replace(cfg, score_from=a.since)
+    if a.pool == "us" and a.since and cfg.first_train == Config().first_train:
+        cfg = replace(cfg, first_train=1)
     if a.rank:
         cfg = replace(cfg, rank=a.rank)
     if cfg.rank == "clv" and a.pool == "us":
         raise SystemExit("The US rows have no early price to hold against the close.")
     if a.do == "show" and a.row is None:
         raise SystemExit("show needs --row, a row of tried.csv counted from 0")
-    out = a.out or os.path.join(BASE, a.pool + ("_clv" if cfg.rank == "clv" else ""))
+    out = a.out or os.path.join(BASE, a.pool + ("_clv" if cfg.rank == "clv" else "") + "_3y")
     os.makedirs(out, exist_ok=True)
     say = lambda s: print(f"[{time.time() - t:5.0f}s] {s}", flush=True)  # noqa: E731
     luck, tied = os.path.join(out, "luck.npy"), os.path.join(out, "luck_space.json")
@@ -95,6 +102,8 @@ def main():
         say(("MET THE TARGETS" + (", but US games cannot be confirmed yet" if a.pool == "us" else "")) if h.met else f"No method passed. The closest fails: {', '.join(b['misses'] + ([] if b['stats']['score'] > b['bar'] else ['luck bar (it met every profit target)' if not b['misses'] else 'luck bar']))}")
         print("\n".join(b["rules"]), "\nNow:", b["now"])
         print({k: round(v, 3) for k, v in b["stats"].items()}, f"ROI range {b['roi_low']:+.1%} to {b['roi_high']:+.1%}; luck did as well in {b['luck_share']:.0%} of searches")
+        x = pd.read_csv(os.path.join(out, "bets.csv"))
+        W.show("the closest method", x.day, x.odds, x.pnl, x.stake)
     elif a.do == "show":
         b = R.show(out, os.path.join(out, f"row{a.row}"), _pool(a.pool), a.row, np.load(luck))
         print("\n".join(b["rules"]), "\nNow:", b["now"], "\nFails:", b["misses"])

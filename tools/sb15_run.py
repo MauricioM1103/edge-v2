@@ -1,8 +1,9 @@
 """Fifteen sports-betting approaches, walked forward a month at a time (backtest/sb15.py).
 
-    python tools/sb15_run.py             # the table; saves .odds_cache/sb15_results.json
+    python tools/sb15_run.py             # the three-year window; saves .odds_cache/sb15_results_3y.json
     python tools/sb15_run.py --boot 1000 # fewer bootstrap draws (faster)
 
+The two-year result of December 17 stays in .odds_cache/sb15_results.json, which tools/sb15_vault.py reads.
 Reads only the saved lab datasets and the version-1 logs. No network, no credits.
 """
 import argparse
@@ -12,9 +13,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from backtest import sb15 as S  # noqa: E402
+from backtest import sb15 as S, window as W  # noqa: E402
 
-OUT = os.path.join(S.ROOT, ".odds_cache", "sb15_results.json")
+OUT = os.path.join(S.ROOT, ".odds_cache", "sb15_results_3y.json")
 
 
 def line(r):
@@ -30,12 +31,12 @@ if __name__ == "__main__":
     ap.add_argument("--boot", type=int, default=4000)
     a = ap.parse_args()
     t0 = time.time()
-    out = S.run(boot=a.boot)
+    D = S.Data(two=W.us_rows("two_years"), wide=W.us_rows("two_years_wide"), books=W.us_rows("books"))
+    out = S.run(D, boot=a.boot, warmup=0)
     i = out["info"]
     print(f"{i['offers']} offers, {i['book_rows']} all-books rows, {i['v1_picks']} version-1 picks "
           f"({i['v1_first_day']} to {i['v1_last_day']})")
-    print(f"months {i['months'][0]} to {i['months'][-1]}; history only through {i['months'][i['warmup'] - 1]}; "
-          f"bets from {i['first_test_month']} ({i['test_months']} test months)")
+    print(f"months {i['months'][0]} to {i['months'][-1]}: {i['test_months']} months with prices, all of them bet")
     print(f"a sharp line move is known for {i['offers_with_move']} offers ({i['offers_with_move_test_months']} in the test months, "
           f"in {i['test_months_with_a_move']} of them); an exchange price for {i['offers_with_exchange']}; "
           f"pushes among the offers: {i['pushes_in_offers']}")
@@ -50,9 +51,16 @@ if __name__ == "__main__":
     for r in out["results"].values():
         if not r["ranked"]:
             print(line(r))
-    print("\n=== Earlier results, recomputed by the lab's own conventions ===")
-    for k, v in out["sanity"].items():
-        print(f"  {k:<58} {v['n']:>6} bets {v['net']:>+8.1f}u   earlier: {v['expected_n']} bets {v['expected_net']:+.1f}u")
+    print("\n=== By season: bets and units (luck: share of break-even results that did as well as this one method; the best of many is luckier) ===")
+    names = sorted({s["season"] for r in out["results"].values() for s in r["card"].get("seasons", [])})
+    print(f"  {'id':<5}{'ROI likely':>18}{'luck':>7}" + "".join(f"{s:>20}" for s in names))
+    for r in sorted(out["results"].values(), key=lambda r: r.get("rank") or 99):
+        c = r["card"]
+        if c["bets"]:
+            likely = f"{c['low']:+.1f} to {c['high']:+.1f}%"
+            by = {s["season"]: s for s in c["seasons"]}
+            print(f"  {r['id']:<5}{likely:>18}{c['luck']:>7.0%}"
+                  + "".join(f"{by[s]['units']:>+12.1f} ({by[s]['bets']:>4}) " if s in by else f"{'-':>20}" for s in names))
     for k, v in out["notes"].items():
         print(f"  note {k}: {v}")
     print("\n=== Bookmakers quoting a different bet from the sharp book (from prices alone) ===")

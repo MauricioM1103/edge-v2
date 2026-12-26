@@ -39,6 +39,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from backtest import lab as L      # noqa: E402
 from backtest import sb15 as S     # noqa: E402
+from backtest import window as Win  # noqa: E402
 
 SEASONS = 5
 CYCLES = 5
@@ -208,7 +209,7 @@ def sport_data(cal, sport: str, two, books, wide, seasons: int = SEASONS) -> Opt
 
 
 def run_sports(cal, two, books, wide, log=print) -> dict:
-    out = {}
+    out, bets = {}, {}
     spans_h = stretches(two)                              # a season is whole when one unbroken stretch of history holds it
     for sp in SPORTS:
         D = sport_data(cal, sp, two, books, wide)
@@ -228,8 +229,18 @@ def run_sports(cal, two, books, wide, log=print) -> dict:
                                       "periods": by_period(v["bets"], D.months),
                                       "daily_tested": [round(float(x), 4) for x in daily_pnl(v["bets"], range(1, len(D.months)))]}
                                   for k, v in res.items()}}
+        for k, v in res.items():
+            bets.setdefault(k, []).append(v["bets"])
         log(f"  {sp}: seasons {', '.join(D.months)}")
-    return out
+    return out, {k: by_window(v) for k, v in bets.items()}
+
+
+def by_window(parts: List[S.Picks]) -> dict:
+    """All sports together, cut at August 1 (backtest/window.py). The first season on disk counts here: it was bet
+    at preset settings, before anything could be learned."""
+    a = {f: np.concatenate([getattr(b, f) for b in parts]) for f in ("day", "dec", "pnl", "stake")}
+    a = {f: v[a["day"] >= Win.START] for f, v in a.items()}
+    return dict(Win.card(a["day"], a["dec"], a["pnl"], a["stake"]), seasons=Win.by_season(a["day"], a["pnl"], a["stake"]).to_dict("records"))
 
 
 def stretches(rows: List[dict], gap: int = 45) -> List[tuple]:
@@ -382,12 +393,12 @@ def run(two=None, books=None, wide=None, cal=None, log=print) -> dict:
     books = saved("books", "books_") if books is None else books
     wide = saved("two_years_wide", "win_", "_wide") if wide is None else wide
     dropped = {sp: sum(1 for r in two if r["sport"] == sp and season_of(cal, sp, r["day"]) is None) for sp in SPORTS}
-    sports = run_sports(cal, two, books, wide, log)
+    sports, three = run_sports(cal, two, books, wide, log)
     table = rank(sports)
     best = next((r for r in table if r["ranked"]), None)
     cycles = run_cycles(cal, two, books, wide, log)
     return {"wanted": {"seasons": SEASONS, "cycles": CYCLES, "most_of": MOST_OF},
             "history": {"first_day": min(r["day"] for r in two), "last_day": max(r["day"] for r in two), "offers": len(two),
                         "outside_a_season": dropped},
-            "calendar": {sp: cal[sp] for sp in SPORTS}, "sports": sports, "ranking": table,
+            "calendar": {sp: cal[sp] for sp in SPORTS}, "sports": sports, "ranking": table, "window": three,
             "best": best and best["id"], "cycles": cycles, "skipped": SKIPPED}

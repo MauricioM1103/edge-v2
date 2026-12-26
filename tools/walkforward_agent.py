@@ -1,9 +1,13 @@
-"""Walk-forward test of the Handicapper agent on two periods.
+"""Walk-forward test of the Handicapper agent.
 
+    python tools/walkforward_agent.py                        # the three-year window by season, from the lab's saved prices
     python tools/walkforward_agent.py --plan                 # snapshot count and credit cost, spends nothing
     python tools/walkforward_agent.py --max-credits 8000     # fetch (cached forever) and grade
 
-Periods: the last three months, and the same three months one year earlier.
+The first form is the agent's own checklist and stakes on every saved price since August 2023 (backtest/window.py). It
+spends nothing and leaves the picks the Desk reads alone. It has no weather check: that would need the network.
+
+Periods of the other two: the last three months, and the same three months one year earlier.
 """
 import argparse
 import collections
@@ -64,11 +68,22 @@ def report(tag, r):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", action="store_true")
-    ap.add_argument("--max-credits", type=int, default=0)
+    ap.add_argument("--max-credits", type=int, default=None)
     ap.add_argument("--step", type=int, default=2, help="daily sports: test every Nth day")
     ap.add_argument("--sports", default=",".join(W.PLAN))
     ap.add_argument("--end", default=dt.date.today().isoformat())
     a = ap.parse_args()
+    if not a.plan and a.max_credits is None:
+        from backtest import lab, window
+        b = lab.handicapper(window.us_rows("two_years"))
+        day, dec, pl, st = ([x[k] for x in b] for k in ("day", "dec", "pl", "_units"))
+        window.show("The Handicapper, 1 unit a bet", day, dec, pl)
+        window.show("The Handicapper, staked by confidence", day, dec, [p * s for p, s in zip(pl, st)], st)
+        for k in ("sport", "market"):
+            for v in sorted({x[k] for x in b}):
+                g = [x for x in b if x[k] == v]
+                window.show(f"{v}, 1 unit a bet", [x["day"] for x in g], [x["dec"] for x in g], [x["pl"] for x in g])
+        sys.exit(0)
     end = dt.date.fromisoformat(a.end) - dt.timedelta(days=1)       # yesterday: today's games are not final
     start = end - dt.timedelta(days=91)
     sports = tuple(s for s in a.sports.split(",") if s in W.PLAN)

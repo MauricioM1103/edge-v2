@@ -29,12 +29,13 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from backtest import lab as L  # noqa: E402
+from backtest import lab as L, window as W  # noqa: E402
 
 SPORTS = ("nfl", "ncaaf", "nba", "nhl", "mlb", "epl")
 MARKETS = ("h2h", "spreads", "totals")
 MARKET_NAME = {"h2h": "moneyline", "spreads": "handicap", "totals": "total"}
-WARMUP = 6
+WARMUP = 6          # months of history before the first bet, unless a caller says otherwise
+FROM = 0            # what this tool uses: a cell sits out until a filter has MIN_BETS past bets
 K = 200.0           # shrinkage: a filter is scored as net / (bets + K)
 MIN_BETS = 60
 MIN_SHRUNK = 0.01   # +1% after shrinking
@@ -169,7 +170,8 @@ def walk(cells, pls, k=K, warmup=WARMUP, **kw):
         ncum, netcum = np.cumsum(c.n_month, axis=1), np.cumsum(net, axis=1)
         plan[key] = []
         for m in range(warmup, c.onehot.shape[1]):
-            f = choose(ncum[:, m - 1], netcum[:, m - 1], k, **kw)
+            none = np.zeros(len(ncum))
+            f = choose(ncum[:, m - 1] if m else none, netcum[:, m - 1] if m else none, k, **kw)
             plan[key].append((m, f))
             if f is not None:
                 bets += [(key, int(i)) for i in np.nonzero(c.picks[f] & (c.month == m))[0]]
@@ -217,17 +219,17 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--sims", type=int, default=200)
     a = ap.parse_args()
-    rows = joined(L.load("two_years_wide"), L.load("books"))
+    rows = joined(W.us_rows("two_years_wide"), W.us_rows("books"))
     months = sorted({r["day"][:7] for r in rows})
     fs = filters()
     cells = {(sp, mk): Cell([r for r in rows if r["sport"] == sp and r["market"] == mk], months, fs)
              for sp in SPORTS for mk in MARKETS}
     real = {k: c.pl for k, c in cells.items()}
     print(f"{len(rows)} offers, {months[0]} to {months[-1]}; {len(cells)} cells, {len(fs)} filters each "
-          f"({len(CONDITIONS)} conditions, alone or in pairs); bets from {months[WARMUP]}")
+          f"({len(CONDITIONS)} conditions, alone or in pairs); bets from {months[FROM]}")
 
     # ---- walk-forward
-    plan, bets = walk(cells, real)
+    plan, bets = walk(cells, real, warmup=FROM)
     kept = one_per_game(cells, bets)
     n, net, sd = total(cells, real, kept)
     bym = collections.defaultdict(float)
@@ -237,18 +239,20 @@ if __name__ == "__main__":
     print(f"  all cells, one bet a game: {n} bets {net:+.1f}u {net / n * 100:+.1f}%  luck +/-{1.645 * sd:.1f}u  z {net / sd:+.2f}  "
           f"{sum(1 for v in bym.values() if v > 0)} of {len(bym)} months up")
     out = {"walk_forward": {"n": n, "net": round(net, 2), "roi": round(net / n * 100, 2), "luck": round(1.645 * sd, 2)}}
+    show = lambda name, cs, pls, bs: W.show(name, [cs[k].rows[i]["day"] for k, i in bs], [cs[k].dec[i] for k, i in bs], [pls[k][i] for k, i in bs])
+    out["walk_forward"].update(show("all cells, by season", cells, real, kept))
     print("  how sure is the choice? the same run with the shrinkage set looser and tighter, and with single conditions only:")
     for lab_, kk, pr in (("looser (K 100)", 100.0, True), ("tighter (K 500)", 500.0, True), ("single conditions only", K, False)):
         cs2 = cells if pr else {key: Cell(c.rows, months, filters(False)) for key, c in cells.items()}
         p2 = {key: c.pl for key, c in cs2.items()}
-        _, b2 = walk(cs2, p2, kk)
+        _, b2 = walk(cs2, p2, kk, FROM)
         n2, net2, sd2 = total(cs2, p2, one_per_game(cs2, b2))
         print(f"    {lab_:<24} {n2:>5} bets {net2:+7.1f}u {net2 / max(n2, 1) * 100:+5.1f}%  luck +/-{1.645 * sd2:.1f}u")
         out[f"walk_forward {lab_}"] = {"n": n2, "net": round(net2, 2)}
 
     # ---- the table
-    print("\n=== The method: the filter each cell would use from today (chosen on all two years) ===")
-    print(f"  {'cell':<26}{'filter':<62}{'two years (already seen)':>26}   {'walk-forward (not seen)':>26}")
+    print("\n=== The method: the filter each cell would use from today (chosen on every saved month) ===")
+    print(f"  {'cell':<26}{'filter':<62}{'all months (already seen)':>26}   {'walk-forward (not seen)':>26}")
     table = []
     for key, c in cells.items():
         net_all = c.nets(real[key])
@@ -275,14 +279,14 @@ if __name__ == "__main__":
     fcells = {key: Cell(c.rows, months, fam, FAMILY) for key, c in cells.items()}
     freal = {key: c.pl for key, c in fcells.items()}
     print("\n=== A tighter method: each cell picks among six variants of the agent's rules, or sits out ===")
-    base = [(key, int(i)) for key, c in fcells.items() for i in np.nonzero(c.picks[0] & (c.month >= WARMUP))[0]]
+    base = [(key, int(i)) for key, c in fcells.items() for i in np.nonzero(c.picks[0] & (c.month >= FROM))[0]]
     variants = (("agent's rules everywhere (no choosing)", None),
                 ("cell must earn it: 40+ bets and +1% after shrinking", dict(min_bets=40)),
                 ("agent's rules until a cell has 40 bets, then its best or out", dict(min_bets=40, default=0)),
                 ("same, a cell is dropped only if clearly losing (below -1%)", dict(min_bets=40, default=0, min_shrunk=-0.01)))
     fam_runs = {}
     for name, kw in variants:
-        fplan, fb = ({}, base) if kw is None else walk(fcells, freal, **kw)
+        fplan, fb = ({}, base) if kw is None else walk(fcells, freal, warmup=FROM, **kw)
         kept2 = one_per_game(fcells, fb)
         n2, net2, sd2 = total(fcells, freal, kept2)
         bm = collections.defaultdict(float)
@@ -292,16 +296,18 @@ if __name__ == "__main__":
               f"{sum(1 for v in bm.values() if v > 0)} of {len(bm)} months up")
         out[f"family {name}"] = {"n": n2, "net": round(net2, 2), "roi": round(net2 / n2 * 100, 2), "luck": round(1.645 * sd2, 2)}
         fam_runs[name] = (fplan, fb, kw)
+        if kw is None:
+            out[f"family {name}"].update(show(name, fcells, freal, kept2))
     fplan, fb, fkw = fam_runs[variants[2][0]]
     print("  cell by cell, for 'agent's rules until a cell has 40 bets, then its best or out':")
-    print(f"  {'cell':<26}{'from today it would use':<46}{'two years (already seen)':>26}   {'walk-forward (not seen)':>26}  {'agent as is, same months':>26}")
+    print(f"  {'cell':<26}{'from today it would use':<46}{'all months (already seen)':>26}   {'walk-forward (not seen)':>26}  {'agent as is, same months':>26}")
     ftable = []
     for key, c in fcells.items():
         na, neta = c.n_month.sum(axis=1), c.nets(freal[key]).sum(axis=1)
         f = choose(na, neta, **fkw)
         wf = [i for k2, i in fb if k2 == key]
         wn, wnet = len(wf), float(sum(freal[key][i] for i in wf))
-        ag = np.nonzero(c.picks[0] & (c.month >= WARMUP))[0]
+        ag = np.nonzero(c.picks[0] & (c.month >= FROM))[0]
         an, anet = len(ag), float(freal[key][ag].sum())
         name = f"{key[0]} {MARKET_NAME[key[1]]}"
         seen = "sit out" if f is None else f"{int(na[f]):>4} bets {neta[f]:+6.1f}u {neta[f] / max(na[f], 1) * 100:+5.1f}%"
@@ -319,7 +325,7 @@ if __name__ == "__main__":
         sims, seen_best = [], []
         for _ in range(a.sims):
             pls = simulate(cells, rng)
-            _, b = walk(cells, pls)
+            _, b = walk(cells, pls, warmup=FROM)
             sn, snet, _ = total(cells, pls, one_per_game(cells, b))
             sims.append((sn, snet))
             tot_n = tot_net = 0.0
@@ -343,7 +349,7 @@ if __name__ == "__main__":
         out["no_edge"] = {"sims": a.sims, "walk_mean": float(nets_.mean()), "walk_p05": float(np.percentile(nets_, 5)),
                           "walk_p95": float(np.percentile(nets_, 95)), "walk_beats": float(np.mean(nets_ < net)),
                           "seen_mean": float(sb.mean()), "seen_p95": float(np.percentile(sb, 95)), "seen_beats": float(np.mean(sb < real_seen_net))}
-    path = os.path.join(L.LAB_DIR, "cells.json")
+    path = os.path.join(L.LAB_DIR, "cells_3y.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, default=float)
     print("\nsaved", path)

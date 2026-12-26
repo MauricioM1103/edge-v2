@@ -9,7 +9,7 @@ The judging rules, the same for every approach:
 
   * Walk-forward by calendar month. A month is bet with what was known from
     games dated before that month; the first WARMUP (6) months are history
-    only. Thresholds, models and "which approach is leading" are all chosen
+    only unless run() is given another warmup. Thresholds, models and "which approach is leading" are all chosen
     from earlier months. A line move is the sharp book's change up to the
     snapshot the offer is priced from, so it was known when the price was.
   * Real quoted prices (the bookmaker's margin is in them). A push returns
@@ -667,15 +667,21 @@ def sanity(D: Data, setup=None) -> dict:
 # --------------------------------------------------------------------------
 # run everything
 # --------------------------------------------------------------------------
-def run(D: Optional[Data] = None, boot: int = 4000) -> dict:
+def run(D: Optional[Data] = None, boot: int = 4000, warmup: int = WARMUP) -> dict:
+    """`warmup` 0 scores every month: an approach that has to learn then sits out, or uses its preset
+    threshold, until it has enough earlier games."""
+    from backtest import window as Win
     D = D or Data()
     nm = len(D.months)
     setup = cells_setup(D)
     res, notes, fitted, settled = {}, {}, {}, {}
 
     def add(key, name, picks, universe, ranked=True, base=False, **kw):
-        bets = settle(picks, **kw)
-        res[key] = dict(metrics(bets, nm, boot=boot), id=key, name=name, universe=universe, ranked=ranked)
+        bets = settle(picks, warmup=warmup, **kw)
+        res[key] = dict(metrics(bets, nm, warmup, boot), id=key, name=name, universe=universe, ranked=ranked)
+        s = bets.month >= warmup
+        res[key]["card"] = dict(Win.card(bets.day[s], bets.dec[s], bets.pnl[s], bets.stake[s]),
+                                seasons=Win.by_season(bets.day[s], bets.pnl[s], bets.stake[s]).to_dict("records"))
         if base:
             settled[key] = bets
         return bets
@@ -689,7 +695,7 @@ def run(D: Optional[Data] = None, boot: int = 4000) -> dict:
     add("2", "The agent as it runs today, stake by confidence", a2_agent(D), two, base=True)
     try:
         import lab_walk as W
-        tuned, _ = W.tuned_agent(D.wide)
+        tuned, _ = W.tuned_agent(D.wide, warmup=warmup)
         rows = [b for m in sorted(tuned) for b in tuned[m]]
         add("2b", "Agent, settings re-chosen monthly from earlier games (flat)", D.picks(rows, [r["edge_pp"] for r in rows]),
             "wide offers", ranked=False)
@@ -741,10 +747,10 @@ def run(D: Optional[Data] = None, boot: int = 4000) -> dict:
         r["rank"] = i + 1
     t = D.t
     known = np.isfinite(t["move_pp"])
-    test = t["month"] >= WARMUP
+    test = t["month"] >= warmup
     info = {
-        "months": D.months, "warmup": WARMUP, "first_test_month": D.months[WARMUP] if nm > WARMUP else None,
-        "test_months": nm - WARMUP, "offers": len(D.T), "book_rows": len(D.B), "v1_picks": len(D.v1),
+        "months": D.months, "warmup": warmup, "first_test_month": D.months[warmup] if nm > warmup else None,
+        "test_months": nm - warmup, "offers": len(D.T), "book_rows": len(D.B), "v1_picks": len(D.v1),
         "v1_first_day": min((r["day"] for r in D.v1), default=None), "v1_last_day": max((r["day"] for r in D.v1), default=None),
         "pushes_in_offers": int((t["pl"] == 0).sum()), "offers_with_move": int(known.sum()),
         "offers_with_move_test_months": int((known & test).sum()),
@@ -753,5 +759,5 @@ def run(D: Optional[Data] = None, boot: int = 4000) -> dict:
         "threshold_keys": {k: {D.months[m]: v for m, v in d.items()} if d and all(isinstance(m, (int, np.integer)) for m in d) else d
                            for k, d in fitted.items() if isinstance(d, dict)},
     }
-    return {"info": info, "results": res, "order": [r["id"] for r in order], "sanity": sanity(D, setup), "notes": notes,
+    return {"info": info, "results": res, "order": [r["id"] for r in order], "sanity": sanity(D, setup) if warmup == WARMUP else {}, "notes": notes,
             "other_market_books": side_gaps(D.B)}

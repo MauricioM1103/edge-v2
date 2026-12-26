@@ -5,10 +5,12 @@
 
 The bankroll starts at 100 units and moves with each day's results; a day's bets are all sized on that morning's
 bankroll. The win chance is the fair one the bet had to beat. Settings that are chosen on past units are chosen on units
-at these stakes, for a bankroll held at 100. Bets with no edge at all get no stake.
+at these stakes, for a bankroll held at 100. Bets with no edge at all get no stake. Scored from August 1, 2023, as in
+backtest/early_price.py; the bankroll starts there.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -19,12 +21,13 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-from backtest import early_price as X  # noqa: E402
-from backtest.search import data as D, engine as E, evaluate as V  # noqa: E402
+from backtest import early_price as X, window as W  # noqa: E402
+from backtest.search import data as D, engine as E, evaluate as V, strategies as S  # noqa: E402
+from backtest.search.config import Config  # noqa: E402
 
 BANK, FRACTION, CAP = 100.0, 0.25, 5.0
-LUCK = os.path.join(X.OUT, "luck_kelly.npy")
-SEARCH = os.path.join(ROOT, ".odds_cache", "search", "soccer_clv", "bets.csv")
+LUCK = os.path.join(X.OUT, "luck_kelly_3y.npy")
+SEARCH = os.path.join(ROOT, ".odds_cache", "search", "soccer_clv", "best.json")      # the method the first search came closest with
 
 
 def share(edge, dec):
@@ -86,22 +89,21 @@ def summary(day, block, n, dec, pl, stake):
 def soccer():
     _init()
     P, runs = X._P, np.load(LUCK)
-    flat_runs = np.load(os.path.join(X.OUT, "luck.npy"))
+    flat_runs = np.load(X.LUCK)
     block, n = X.fortnights(P)
+    global KEPT
+    KEPT = {}
     day, pl, clv, rows = P.t.day.to_numpy(), P.pl("shop"), P.clv("shop"), []
 
-    def add(name, i, stake, how, bar, kept=None):
+    def add(name, i, stake, how, bar):
+        KEPT[name, how] = (day[i], P.shop[i], stake * pl[i], stake)
         s = summary(day[i], block[i], n, P.shop[i], pl[i], stake)
         rows.append(dict(name=name, stake=how, **s, luck=(bar[:, 0] >= s["two_weeks"]).mean(), luck_sure=(bar[:, 1] >= V.z_score(stake * pl[i], P.week[i])).mean()))
 
-    b = pd.read_csv(SEARCH).fillna({"point": -999.0})
-    t = P.t.assign(row=np.arange(len(P.t)), point=pd.to_numeric(P.t.point, errors="coerce").fillna(-999.0) if "point" in P.t else -999.0)
-    keys = ["day", "game", "market", "side", "when"]
-    j = b.merge(t[keys + ["row"]], on=keys, how="left", validate="one_to_one").row
-    assert j.notna().all(), "a bet of the strategy search is missing from the prices"
-    i = j.to_numpy(int)
+    with open(SEARCH, encoding="utf-8") as fh:
+        fam = S.Family.from_dict(json.load(fh)["family"])
+    i = E.walk(P, fam, pl, Config(score_from=W.START)).idx
     i = i[np.argsort(P.day[i], kind="stable")]
-    assert abs(pl[i].sum() - b.pnl.sum()) < 1e-6
     add("search version", i, np.ones(len(i)), "flat", flat_runs)
     f = _F["pinnacle"][i]
     add("search version", i[f > 0], play(P.day[i[f > 0]], f[f > 0], pl[i[f > 0]])[0], "kelly", runs)
@@ -139,19 +141,23 @@ def btts(tries=4000):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["luck"]:
-        with ProcessPoolExecutor(8, initializer=_init) as ex:
+        with ProcessPoolExecutor(X.JOBS, initializer=_init) as ex:
             r = np.array(list(ex.map(_luck, range(9000, 9000 + X.LUCK_RUNS))))
         np.save(LUCK, r)
         print("bar, units per two weeks:", np.percentile(r[:, 0], 95).round(3), " sureness:", np.percentile(r[:, 1], 95).round(2))
     else:
         pd.set_option("display.width", 260, "display.max_columns", 40, "display.max_colwidth", 40)
         t, runs = soccer()
-        t.to_csv(os.path.join(X.OUT, "kelly_versions.csv"), index=False)
+        t.to_csv(os.path.join(X.OUT, "kelly_versions_3y.csv"), index=False)
         k = t[t.stake == "kelly"].sort_values("two_weeks", ascending=False)
         print("bar:", np.percentile(runs[:, 0], 95).round(3), np.percentile(runs[:, 1], 95).round(2), "|", len(k) - 1, "versions with 300+ bets,", int((k.units > 0).sum()), "in profit")
         print(t[t.name == "search version"].round(3).to_string(index=False))
         for name in k[k.name != "search version"].name.head(6).tolist() + t[(t.stake == "flat") & (t.name != "search version")].sort_values("two_weeks").name.tail(1).tolist():
             print(t[t.name == name].sort_values("stake").round(3).to_string(index=False, header=False))
+        best = k[k.name != "search version"].name.iloc[0]
+        for name, how in (("search version", "flat"), ("search version", "kelly"), (best, "flat"), (best, "kelly")):
+            if (name, how) in KEPT:
+                W.show(f"{name}, {how}", *KEPT[name, how])
         b = btts()
-        b.to_csv(os.path.join(X.OUT, "kelly_btts.csv"), index=False)
+        b.to_csv(os.path.join(X.OUT, "kelly_btts_3y.csv"), index=False)
         print(b.round(3).to_string(index=False))

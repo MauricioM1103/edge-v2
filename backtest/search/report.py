@@ -9,6 +9,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from backtest import window as W
 from backtest.search import engine as E
 from backtest.search import evaluate as V
 from backtest.search import strategies as S
@@ -86,7 +87,7 @@ def _plot(out, b, title, runs_z=None):
 
 
 def _tables(out, b, prefix=""):
-    b = b.assign(season=b.day.map(V.season), quarter=b.day.str[:4] + "Q" + ((b.day.str[5:7].astype(int) + 2) // 3).astype(str))
+    b = b.assign(season=b.day.map(W.season), quarter=b.day.str[:4] + "Q" + ((b.day.str[5:7].astype(int) + 2) // 3).astype(str))
     for by, name in (("season", "by_season"), ("quarter", "by_period"), ("league", "by_league"), ("market", "by_market")):
         V.table(b, by).to_csv(_path(out, f"{prefix}{name}.csv"))
 

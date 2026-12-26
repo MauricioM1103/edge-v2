@@ -5,7 +5,7 @@
 1. Records: the saved picks, the Handicapper's two walk-forward runs and the first-pitch record, by sport and market.
 2. Prices: every sport and market in the saved price history, the same five simple bets in each, and what a bettor would
    have made who each month backed only the combinations that were ahead so far. The last step is repeated on made-up
-   break-even results, to show what luck alone finds.
+   break-even results, to show what luck alone finds. Everything is scored from August 1, 2023 (backtest/window.py), by season.
 """
 import collections
 import glob
@@ -19,12 +19,12 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from backtest import walkforward as V1  # noqa: E402
+from backtest import walkforward as V1, window as W  # noqa: E402
 from backtest.search import data as D  # noqa: E402
 
 OUT = os.path.join(ROOT, ".odds_cache", "market_combos")
-START = "2023-10-10"                     # first day with US prices, so every sport is judged on the same years
-MIN_PAST, WARMUP, SIMS = 60, 6, 300
+START = W.START                          # US prices begin on October 10, 2023; months without any are left out
+MIN_PAST, WARMUP, SIMS = 60, 1, 300      # a bet needs MIN_PAST past bets, so one month of history is enough to start
 NAMES = {"ML": "h2h", "Total": "totals", "Spread": "spreads"}
 
 
@@ -179,7 +179,7 @@ def prices(soccer=True):
         x = D.null_pl(t, "book", s, g)
         luck_best.append(sorted((x[i].sum() for i in sets.values()), reverse=True)[:3])
         luck_follow.append(sum(q[2] for q in follow(sets, month, x, n_m)))
-    return t, tab, got, np.array(luck_best), np.array(luck_follow), months
+    return t, tab, got, np.array(luck_best), np.array(luck_follow), months, sets
 
 
 if __name__ == "__main__":
@@ -193,19 +193,25 @@ if __name__ == "__main__":
     h = handicapper()
     print("\n== Handicapper walk-forward,", h.day.min(), "to", h.day.max(), "\n", pd.DataFrame([row("all", h)]).to_string(index=False))
     print(table(h, ["sport", "market"]).to_string(index=False), "\n", table(h, ["run", "sport", "market"]).to_string(index=False))
-    print("\n", carry_over(h).to_string(index=False), "\nbest two together: %+.1fu; luck did as well in %.0f%%" % (lambda r: (r[0], 100 * r[1]))(lucky_pair(h)))
+    print("\n", carry_over(h).to_string(index=False), "\n\n" + W.by_season(h.day, h.pl, 1.0).to_string(index=False), "\nbest two together: %+.1fu; luck did as well in %.0f%%" % (lambda r: (r[0], 100 * r[1]))(lucky_pair(h)))
     f = first_pitch()
     print("\n== First-pitch record,", f.day.min(), "to", f.day.max(), "\n", pd.DataFrame([row("all", f)]).to_string(index=False))
     x = table(f, ["sport", "market"])
     print(x[x.bets >= 10].to_string(index=False))
     for name, soccer in (("us", False), ("all", True)):
-        t, tab, got, lb, lf, months = prices(soccer)
-        tab.to_csv(os.path.join(OUT, name + ".csv"), index=False)
+        t, tab, got, lb, lf, months, sets = prices(soccer)
+        tab.to_csv(os.path.join(OUT, name + "_3y.csv"), index=False)
         print(f"\n== Price history, {name}, {t.day.min()} to {t.day.max()}, {t.game.nunique()} games, {len(tab)} combinations, {(tab.units > 0).sum()} in profit")
         print(tab.head(14).to_string(index=False), "\n...\n", tab.tail(4).to_string(index=False))
         print("best combination by luck alone: middle %.1f, top 5%% %.1f; luck beat the real best in %.0f%%" % (np.median(lb[:, 0]), np.percentile(lb[:, 0], 95), 100 * (lb[:, 0] >= tab.units.max()).mean()))
         u, n = sum(q[2] for q in got), sum(q[3] for q in got)
         print(f"month-by-month follower: {n:.0f} bets, {u:+.1f}u, ROI {u / max(n, 1):+.1%}, {len(months) - WARMUP} months, {u / ((len(months) - WARMUP) * 30.4 / 14):+.2f}u per two weeks; luck did as well in {(lf >= u).mean():.0%}")
+        month = pd.factorize(t.month, sort=True)[0]
+        i = np.concatenate([sets[k][month[sets[k]] == m] for k, m, _, _ in got])
+        W.show("the follower", t.day.to_numpy(str)[i], t.book.to_numpy()[i], t.real.to_numpy()[i])
+        for k in tab.name.head(3):
+            i = sets[tuple(k.split(" ", 2))]
+            W.show(k + " (picked with hindsight)", t.day.to_numpy(str)[i], t.book.to_numpy()[i], t.real.to_numpy()[i])
         c = collections.defaultdict(lambda: [0.0, 0, 0])
         for k, _, a, b in got:
             c[" ".join(k)][0] += a; c[" ".join(k)][1] += b; c[" ".join(k)][2] += 1  # noqa: E702

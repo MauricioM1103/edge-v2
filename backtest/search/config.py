@@ -22,6 +22,7 @@ class Config:
     # walk-forward
     test_months: int = 3         # length of each test period
     first_train: int = 12        # months of prices before the first test period
+    score_from: str = ""         # no test period starts before this day's month; earlier games only train ("" = no such limit)
     windows: Tuple[str, ...] = ("rolling", "expanding")
     trains: Tuple[int, ...] = (12, 24)      # rolling window lengths to try, in months
     min_train_bets: int = 100    # a setting needs this many training bets to be chosen

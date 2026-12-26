@@ -3,6 +3,7 @@
     python tools/kflow_run.py build    # tape -> signals (sealed games are written without their results)
     python tools/kflow_run.py tune     # the ten tests on games before 2026-07-01, settings frozen to a file
     python tools/kflow_run.py open     # score the frozen tests on the sealed games: once
+    python tools/kflow_run.py seasons  # after opening: the frozen tests by season, printed only
     python tools/kflow_run.py gap      # after opening: add the money-share table the page draws; the test scores are not touched
 """
 import collections
@@ -18,6 +19,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backtest import kflow as F  # noqa: E402
 from backtest import kflow_data as K  # noqa: E402
+from backtest import window as W  # noqa: E402
 
 DIR = os.path.dirname(K.PATH)
 ROWS, FROZEN, OUT = os.path.join(DIR, "rows.pkl"), os.path.join(DIR, "frozen.json"), os.path.join(K.ROOT, "data", "kalshi_flow.json")
@@ -169,5 +171,21 @@ def open_it():
         print(line(t, t["sealed"]), "| adj", t["adjusted"], "|", t["verdict"], "| one-sport:", t["fragile"])
 
 
+def seasons():
+    """Each frozen test on the games it was tuned on and on the opened ones, 1 unit a bet. Nothing is chosen or saved."""
+    with open(FROZEN, encoding="utf-8") as f:
+        Z = json.load(f)
+    if not Z.get("opened"):
+        raise SystemExit("The sealed games are still closed.")
+    d = load()
+    early, late = F.take(d["X"], d["X"]["start"] < F.SEAL), _late(d, K.connect())
+    for t in Z["tests"]:
+        k, sh = t["test"], t["shared"]
+        for name, X, model in (("tuned on", early, F._forward(early, sh) if k == 10 else None), ("sealed", late, Z["model"] if k == 10 else None)):
+            b = F.pick(X, k, t["own"], sh, model)
+            day = np.datetime_as_string(b["start"].astype("datetime64[s]"), "D")
+            W.show(f"{k} {t['name']}, {name}", day, 1 / b["cost"], b["net"] / b["cost"])
+
+
 if __name__ == "__main__":
-    {"build": build, "tune": tune, "open": open_it, "gap": gap}[sys.argv[1]]()
+    {"seasons": seasons, "build": build, "tune": tune, "open": open_it, "gap": gap}[sys.argv[1]]()

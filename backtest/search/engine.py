@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from backtest import blacksmith as B
+from backtest import window as W
 from backtest.search import data as D
 from backtest.search import strategies as S
 from backtest.search.config import Config
@@ -150,7 +151,8 @@ def walk(P: Pool, f: S.Family, pl: np.ndarray, cfg: Config, clv: Optional[np.nda
         return k if np.isfinite(z[k]) else -1
 
     picks, periods, out = [], [], []
-    for at in range(cfg.first_train, n, cfg.test_months):
+    first = max(cfg.first_train, W.month_number(cfg.score_from) - m0) if cfg.score_from else cfg.first_train
+    for at in range(first, n, cfg.test_months):
         k, end = choose(at), min(at + cfg.test_months, n)
         picks.append(k)
         periods.append((m0 + at, m0 + end))

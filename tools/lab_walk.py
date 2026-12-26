@@ -2,16 +2,17 @@
 
     python tools/lab_walk.py
 
-The two years are walked a calendar month at a time. Before each month every
+The three years (backtest/window.py) are walked a calendar month at a time. Before each month every
 method may look at all the games that finished before that month began - to
 fit a model, to choose settings, to decide whether a rule has earned a bet -
 and nothing later. It then bets that month with those choices frozen. The
-first six months are history only, so the record starts in month seven.
+record starts with the first saved month: a method that has to learn sits out
+until its own minimum of past games is met. Months of 2024 with no saved prices
+are skipped, not counted.
 
-That is different from the earlier 18 / 6 split, where a rule was found once
-and read once. Here nothing about a month's results can leak into the choice
-of what to bet in it, and there are about eighteen separate out-of-sample
-months instead of one block.
+That is different from the split in lab_run.py, where a rule is found once and
+read once. Here nothing about a month's results can leak into the choice of
+what to bet in it.
 
   A. the agent                 as it runs today; with its settings re-chosen each month from the past;
                                and with sports dropped or kept on their own past record
@@ -30,10 +31,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from backtest import lab as L  # noqa: E402
+from backtest import lab as L, window as D3  # noqa: E402
 import lab_math as M  # noqa: E402
 
-WARMUP = 6          # months of history before the first bet
+WARMUP = 6          # months of history before the first bet, unless a caller says otherwise
+FROM = 0            # what this tool uses: every method has its own minimum of past bets
 EXCH = M.EXCH
 
 
@@ -80,8 +82,14 @@ def show(name, per_month, score, kind):
     flag = "beyond luck" if s["net"] > luck else "below luck" if s["net"] < -luck else "inside luck"
     print(f"  {name:<58}{s['n']:>5} bets {s['net']:+7.1f}u {s['roi']:+5.1f}%  luck +/-{luck:5.1f}u  z {z:+.2f}  "
           f"{up} of {played} months up{'' if played == total else f' ({total - played} with no bet)'}  {flag}")
+    seasons = {}
+    for m in sorted(per_month):
+        seasons.setdefault(D3.season(m + "-01"), []).extend(per_month[m])
+    seasons = {k: score(b) for k, b in seasons.items() if b}
+    print("      " + "   ".join(f"{k}: {x['n']} bets {x['net']:+.1f}u {x['roi']:+.1f}%" for k, x in seasons.items()))
     return {"n": s["n"], "net": round(s["net"], 2), "roi": round(s["roi"], 2), "luck": round(luck, 2), "z": round(z, 2),
-            "months_up": up, "months_bet": played, "months": total}
+            "months_up": up, "months_bet": played, "months": total,
+            "seasons": {k: {"n": x["n"], "net": round(x["net"], 2), "roi": round(x["roi"], 2)} for k, x in seasons.items()}}
 
 
 # ---------------------------------------------------------------- A. the agent
@@ -91,7 +99,7 @@ GRID = [dict(price_min=lo, price_max=hi, max_gap=gap, form=form, checks_against=
             (1.0, 1.5, 2.5), (("supports",), ("supports", "neutral")), (2, None))]
 
 
-def tuned_agent(rows, min_bets=100):
+def tuned_agent(rows, min_bets=100, warmup=WARMUP):
     """Each month: the grid setting with the best record on earlier games (by z, at least `min_bets` bets);
     no bets if nothing has a positive record yet. Picks are per game and per day, so running a setting once
     over all rows and slicing by date is the same as running it on each slice."""
@@ -99,7 +107,7 @@ def tuned_agent(rows, min_bets=100):
     ms = months(rows)
     out, chosen = {}, {}
     for i, m in enumerate(ms):
-        if i < WARMUP:
+        if i < warmup:
             continue
         best, best_z = None, 0.0
         for k, p in enumerate(picks):
@@ -233,15 +241,14 @@ def rule_month(test, gate):
 
 if __name__ == "__main__":
     out = {}
-    wide = L.load("two_years_wide")
+    wide = D3.us_rows("two_years_wide")
     ms = months(wide)
-    print(f"agent data: {len(wide)} offers, {ms[0]} to {ms[-1]}; history only through {ms[WARMUP - 1]}, bets from {ms[WARMUP]} "
-          f"({len(ms) - WARMUP} months)")
+    print(f"agent data: {len(wide)} offers, {ms[0]} to {ms[-1]}, {len(ms)} months with prices")
 
     print("\n=== A. the agent ===")
     now = L.agent(**L.AGENT_NOW)
-    out["agent as it runs today"] = show("as it runs today (settings fixed; chosen with hindsight)", walk(wide, lambda past, month: now(month)), lab_score, "lab")
-    tuned, chosen = tuned_agent(wide)
+    out["agent as it runs today"] = show("as it runs today (settings fixed; chosen with hindsight)", walk(wide, lambda past, month: now(month), FROM), lab_score, "lab")
+    tuned, chosen = tuned_agent(wide, warmup=FROM)
     out["agent, settings re-chosen monthly"] = show("settings re-chosen each month from earlier games", tuned, lab_score, "lab")
     used = collections.Counter(chosen.values())
     for k, n in used.most_common(3):
@@ -249,35 +256,35 @@ if __name__ == "__main__":
         print(f"      {n:>2} months used: " + ("no setting had a winning record yet" if g is None else
               f"prices {g['price_min']:.2f}-{g['price_max']:.2f}, up to {g['max_gap']} pts behind the line, form {'/'.join(g['form'])}, "
               f"checks {'can veto' if g['checks_against'] else 'ignored'}"))
-    out["agent, sports kept on their own record"] = show("sports kept or dropped on their own earlier record", walk(wide, sport_gate()), lab_score, "lab")
+    out["agent, sports kept on their own record"] = show("sports kept or dropped on their own earlier record", walk(wide, sport_gate(), FROM), lab_score, "lab")
     from calc import desk as D
     focus = set(D.VARIANTS["focus"]["sports"])
     out["agent, trial sports only"] = show("NHL, NBA, college football only (the Desk trial; hindsight)",
-                                          walk(wide, lambda past, month: [b for b in now(month) if b["sport"] in focus]), lab_score, "lab")
+                                          walk(wide, lambda past, month: [b for b in now(month) if b["sport"] in focus], FROM), lab_score, "lab")
 
-    books = L.load("books")
+    books = D3.us_rows("books")
     ms = months(books)
-    print(f"\nall-books data: {len(books)} offers, {ms[0]} to {ms[-1]}; bets from {ms[WARMUP]} ({len(ms) - WARMUP} months); "
+    print(f"\nall-books data: {len(books)} offers, {ms[0]} to {ms[-1]}; {len(ms)} months with prices; "
           f"best price among the six US-facing books")
 
     print("\n=== B. win model, refitted before every month (home sides and overs) ===")
     for thr in (0.0, 0.02, 0.04):
-        out[f"model {thr}"] = show(f"model sees {thr * 100:.0f}%+ value", walk(books, model_month(thr)), M.bets_score, "math")
+        out[f"model {thr}"] = show(f"model sees {thr * 100:.0f}%+ value", walk(books, model_month(thr), FROM), M.bets_score, "math")
 
     print("\n=== C. the best-looking segments so far, re-picked every month ===")
     for top, mz in ((1, 1.5), (3, 1.5), (3, 2.0), (10, 1.0)):
         log = []
-        out[f"segments top{top} z{mz}"] = show(f"top {top} with z {mz}+ on earlier games", walk(books, segment_month(top, 200, mz, log)), M.bets_score, "math")
+        out[f"segments top{top} z{mz}"] = show(f"top {top} with z {mz}+ on earlier games", walk(books, segment_month(top, 200, mz, log), FROM), M.bets_score, "math")
         if top == 3 and mz == 1.5:
             c = collections.Counter(" & ".join(k) for p in log for k in p)
             print("      picked most often: " + "; ".join(f"{k} ({n} months)" for k, n in c.most_common(4)))
 
     print("\n=== D. named rules: every month, and only once their own earlier record had earned it (100+ bets, profit, z 1+) ===")
     for name, test in RULES.items():
-        out[f"rule {name}"] = show(f"{name}: every month", walk(books, rule_month(test, None)), M.bets_score, "math")
-        out[f"rule {name} (earned)"] = show(f"{'':>{len(name) - 5}}       only once earned", walk(books, rule_month(test, 1.0)), M.bets_score, "math")
+        out[f"rule {name}"] = show(f"{name}: every month", walk(books, rule_month(test, None), FROM), M.bets_score, "math")
+        out[f"rule {name} (earned)"] = show(f"{'':>{len(name) - 5}}       only once earned", walk(books, rule_month(test, 1.0), FROM), M.bets_score, "math")
 
-    path = os.path.join(L.LAB_DIR, "walk_forward.json")
+    path = os.path.join(L.LAB_DIR, "walk_forward_3y.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, default=float)
     print("\nsaved", path)

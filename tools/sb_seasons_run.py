@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from backtest import sb_seasons as Q    # noqa: E402
 
-OUT = os.path.join(Q.ROOT, ".odds_cache", "sb_seasons_results.json")
+OUT = os.path.join(Q.ROOT, ".odds_cache", "sb_seasons_results_3y.json")
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -50,6 +50,15 @@ if __name__ == "__main__":
               + ", ".join(f"{s} {u:+.1f}" for s, u in r["by_sport"].items()))
     best = R["best"]
     print(f"\n  best: {best}  {next(r['name'] for r in R['ranking'] if r['id'] == best)}")
+
+    print("\n== every season from August 1, 2023, all sports, first seasons at preset settings: units (bets)")
+    names = sorted({s["season"] for c in R["window"].values() for s in c["seasons"]})
+    print(f"  {'':<7}{'units':>8}{'bets':>7}{'roi%':>7}{'likely':>18}{'luck':>6}" + "".join(f"{s:>19}" for s in names))
+    for k, c in sorted(R["window"].items(), key=lambda kv: -kv[1].get("units", 0)):
+        if c["bets"]:
+            by, likely = {s["season"]: s for s in c["seasons"]}, f"{c['low']:+.1f} to {c['high']:+.1f}"
+            print(f"  {k:<7}{c['units']:>+8.1f}{c['bets']:>7}{c['roi']:>+7.1f}{likely:>18}{c['luck']:>6.0%}"
+                  + "".join(f"{by[s]['units']:>+11.1f} ({by[s]['bets']:>4}) " if s in by else f"{'-':>19}" for s in names))
 
     C = R["cycles"]
     print(f"\n== the window with {R['wanted']['most_of']}+ of {len(Q.SPORTS)} sports in season (wanted {R['wanted']['cycles']} cycles)")

@@ -16,6 +16,7 @@ V1 = X.Version("h2h", "average", "any", "units", 0)
 
 def _pool(edge=0.0, seed=0):
     t = offers(edge=edge, seed=seed)
+    t["day"] = (t.day.to_numpy("datetime64[D]") + 1096).astype(str)       # 2023 to mid-2025, inside the scoring window
     t["when"], t["sport"], t["fair"] = "early", "soccer", .52       # every price beats the fair one, so there is something to bet
     return E.Pool(t)
 

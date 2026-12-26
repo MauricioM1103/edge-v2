@@ -107,7 +107,7 @@ def test_the_command_line_end_to_end(tmp_path, monkeypatch, capsys):
     json.dump(dict(rounds=2, per_round=3, luck_runs=2, min_train_bets=20), open(conf, "w"))
 
     def go(*a):
-        monkeypatch.setattr(sys, "argv", ["search_run.py", *a, "--config", str(conf), "--jobs", "1"])
+        monkeypatch.setattr(sys, "argv", ["search_run.py", *a, "--config", str(conf), "--jobs", "1", "--since", "2020-08-01"])
         T.main()
         return capsys.readouterr().out
     with pytest.raises(SystemExit, match="Run `luck` first"):

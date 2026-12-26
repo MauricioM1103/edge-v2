@@ -1,4 +1,7 @@
-"""Build, sweep and open the Blacksmith five-check test (backtest/blacksmith.py). No credits, no network."""
+"""Build, sweep and open the Blacksmith five-check test (backtest/blacksmith.py). No credits, no network.
+
+`seasons` shows the finished result by season from August 1, 2023 (backtest/window.py). It chooses nothing and saves nothing.
+"""
 from __future__ import annotations
 
 import json
@@ -13,7 +16,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
-from backtest import blacksmith as B  # noqa: E402
+from backtest import blacksmith as B, window as W  # noqa: E402
 
 ROWS = os.path.join(B.DIR, "rows.pkl")
 SWEEP = os.path.join(B.DIR, "sweep.json")
@@ -183,5 +186,17 @@ def open_sealed():
             print(k, f"{r['per_week']:+.2f}u/wk ({r['lo']:+.2f} to {r['hi']:+.2f}) {r['bets']} bets roi {r['roi']:+.1%} net {r['net']:+.1f}u over {r['weeks']} weeks")
 
 
+def seasons():
+    """The shortlist exactly as it was frozen, by season. It was picked on the games before SEALED, so only the bets after it are a test."""
+    T, S = B.Table(rows()), json.load(open(SWEEP))
+    for k, r in list(S["shortlist"].items()) + [("default", dict(v=B.DEFAULT, how="ladder"))]:
+        X = T.where(period(T, r["v"]["scope"]) & (T.day >= W.START))
+        idx, c = B.select(X, r["v"])
+        st = B.stakes(c, r["how"])
+        for name, m in (("before the seal (not a test)", X.day[idx] < B.SEALED), ("sealed games", X.day[idx] >= B.SEALED)):
+            i = idx[m]
+            W.show(f"{k}, {name}", X.day[i], X.dec[i], st[m] * X.pl[i], st[m])
+
+
 if __name__ == "__main__":
-    {"build": build, "sweep": sweep, "open": open_sealed}[sys.argv[1]]()
+    {"build": build, "sweep": sweep, "open": open_sealed, "seasons": seasons}[sys.argv[1]]()

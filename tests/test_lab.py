@@ -160,6 +160,8 @@ if __name__ == "__main__":
     flipped[cell.month >= 6] *= -1                      # later results reversed: earlier choices must not change
     plan2, _ = C.walk({"c": cell}, {"c": flipped}, min_bets=3)
     check("changing a month's results cannot change what was chosen for it", plan2["c"][0] == plan["c"][0])
+    start, _ = C.walk({"c": cell}, {"c": cell.pl}, warmup=0, min_bets=3)
+    check("scored from the first month, nothing is known yet, so nothing is chosen", start["c"][0] == (0, None), str(start["c"][:2]))
     sim = C.simulate({"c": cell}, np.random.default_rng(1))["c"]
     wins = [sum(1 for i, r in enumerate(cell.rows) if r["game_id"] == f"g{g}" and sim[i] > 0) for g in range(8)]
     check("made-up results: exactly one side of a two-way game wins", wins == [1] * 8, str(wins))

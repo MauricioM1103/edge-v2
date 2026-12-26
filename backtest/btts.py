@@ -29,6 +29,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+from backtest import window as W  # noqa: E402
 from backtest.search import data as D, evaluate as V  # noqa: E402
 
 SAVED = os.path.join(ROOT, ".odds_cache", "early_price", "btts.jsonl")
@@ -192,6 +193,8 @@ def main():
                 continue
             lo, hi = V.roi_range(d.day.to_numpy(), d.pl.to_numpy(), np.ones(len(d)))
             out.append(dict(when=w, bet=name, bets=len(d), won=d.won.mean(), needed=d.cost.mean(), units=d.pl.sum(), two_weeks=d.pl.sum() / n_two, roi=d.pl.mean(), lo=lo, hi=hi))
+    d = t[(t.when == "early") & (t.edge >= 0)]
+    W.show("early price below fair", d.day.to_numpy(str), 1 / d.cost.to_numpy(), d.pl.to_numpy())
     y = t[t.side == "yes"]
     print("games with a price:", dict(y.groupby("when").ticker.nunique()), t.day.min(), t.day.max())
     for w, a in y.groupby("when"):

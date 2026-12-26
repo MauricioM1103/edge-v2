@@ -187,3 +187,18 @@ def test_luck_runs_ignore_real_results():
     u = t.assign(win=t.lose, lose=t.win)
     a, b = L.luck(E.Pool(t), cfg, "soccer"), L.luck(E.Pool(u), cfg, "soccer")
     assert a.shape == (3, 2) and np.allclose(a, b) and (np.diff(a, axis=1) >= 0).all()
+
+
+def test_nothing_is_scored_before_the_window():
+    P = E.Pool(offers(edge=.09))
+    a, b = (E.walk(P, MODEL, P.pl("book"), Config(min_train_bets=20, score_from=x)) for x in ("", "2021-08-01"))
+    assert P.t.day.iloc[a.idx].min() < "2021-08-01" <= P.t.day.iloc[b.idx].min() < "2021-09-01"
+    assert b.periods[0][0] == 2021 * 12 + 7 and len(b.idx) > 50
+
+
+def test_empty_months_are_quiet_not_lost():
+    t = offers(edge=.09)
+    P = E.Pool(t[(t.day < "2020-06-01") | (t.day >= "2021-06-01")])
+    r = E.walk(P, MODEL, P.pl("book"), Config(min_train_bets=20, first_train=1))
+    days = P.t.day.iloc[r.idx]
+    assert len(r.idx) and not days.between("2020-06-01", "2021-05-31").any() and (days >= "2021-06-01").any()

@@ -3,7 +3,8 @@
     python tools/lab_run.py                     # dataset "two_years"
     python tools/lab_run.py --name on_disk
 
-Train / select / holdout are cut by date (see backtest/lab.py). The winner is
+Three years, cut at the season (backtest/window.py): 2023-24 and 2024-25 train,
+2025-26 selects, 2026-27 so far is held out (see backtest/lab.py). The winner is
 chosen on the select span only, among methods with enough bets there, by how
 far its profit sits outside what luck explains (z), not by raw return: a 30%
 return on 40 bets is noise. The holdout is then read once.
@@ -14,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from backtest import lab as L  # noqa: E402
+from backtest import lab as L, window as W  # noqa: E402
 
 BAND = dict(min_dec=1.60, max_dec=2.05)
 MIN_SELECT_BETS = 150
@@ -109,11 +110,14 @@ if __name__ == "__main__":
     ap.add_argument("--train-end", default=None)
     ap.add_argument("--select-end", default=None)
     a = ap.parse_args()
-    rows = L.load(a.name)
+    rows = W.us_rows(a.name)
     days = sorted({r["day"] for r in rows})
-    # default cut: first half trains, third quarter selects, last quarter is held out
-    train_end = a.train_end or days[len(days) // 2]
-    select_end = a.select_end or days[len(days) * 3 // 4]
+    # default cut: the last season is held out, the one before it selects, earlier ones train; with fewer than
+    # three seasons the first half trains, the third quarter selects and the last quarter is held out
+    ss = sorted({W.season(d) for d in days})
+    last = lambda s: max(d for d in days if W.season(d) == s)
+    train_end = a.train_end or (last(ss[-3]) if len(ss) > 2 else days[len(days) // 2])
+    select_end = a.select_end or (last(ss[-2]) if len(ss) > 2 else days[len(days) * 3 // 4])
     train, select, hold = L.split(rows, train_end, select_end)
     print(f"{len(rows)} offers, {days[0]} to {days[-1]}")
     print(f"train to {train_end}: {len(train)} offers | select to {select_end}: {len(select)} | holdout: {len(hold)}")
@@ -153,12 +157,20 @@ if __name__ == "__main__":
     for tag, part in (("train", train), ("select", select), ("holdout", hold)):
         fn = final[winner] if tag == "holdout" else methods[winner]
         print(line(tag, L.score(fn(part)), 10))
+    print("\n=== season by season (the winner was fitted on and chosen from the seasons before the last one)")
+    seasons = {}
+    for name in dict.fromkeys((winner, "Handicapper agent as it runs today")):
+        parts = [(methods, train), (methods, select), (final, hold)]
+        b = [x for ms, part in parts for x in ms[name](part)]
+        seasons[name] = W.show(name, [x["day"] for x in b], [x["dec"] for x in b], [x["pl"] for x in b])
+        h = final[name](hold)
+        seasons[name]["holdout"] = W.show("   held-out season alone", [x["day"] for x in h], [x["dec"] for x in h], [x["pl"] for x in h])
     print("\n=== facts the learned win model leans on most (fitted on train + select)")
     for k, v in sorted(w2.items(), key=lambda kv: -abs(kv[1]))[:12]:
         print(f"  {k:32}{v:+.3f}")
-    path = os.path.join(L.LAB_DIR, f"{a.name}_results.json")
+    path = os.path.join(L.LAB_DIR, f"{a.name}_results_3y.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"train_end": train_end, "select_end": select_end, "winner": winner, "methods": len(methods),
                    "select": {k: res[k]["select"] for k in order}, "train": {k: res[k]["train"] for k in order},
-                   "holdout": out}, f, indent=1)
+                   "holdout": out, "seasons": seasons}, f, indent=1)
     print("\nsaved", path)

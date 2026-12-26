@@ -140,7 +140,7 @@ def compare(a: List[dict], b: List[dict], draws: int = 4000, seed: int = 7) -> d
     return {"diff": round(diff, 2), "lo": round(lo, 2), "hi": round(hi, 2), "verdict": "clear" if lo > 0 or hi < 0 else "could be luck"}
 
 
-def run(rows: List[dict]) -> dict:
+def run(rows: List[dict], start: str = START, end: str = END) -> dict:
     h, t, f = handicapper_arms(rows), trial_arms(rows), factory_arms(rows)
     spans = {}
     for sp in SPORTS:
@@ -148,7 +148,7 @@ def run(rows: List[dict]) -> dict:
         if mine:
             spans[sp] = {"games": len({o["game_id"] for o in mine}), "first": min(o["day"] for o in mine), "last": max(o["day"] for o in mine)}
     return {
-        "start": START, "end": END, "sports": spans,
+        "start": start, "end": end, "sports": spans,
         "tests": {
             "handicapper": {"arms": {k: summary(v) for k, v in h.items()}, "result": compare(h["agrees"], h["disagrees"])},
             "trial": {sp: {"arms": {k: summary(v) for k, v in arms.items()}, "result": compare(arms["model"], arms["form"])} for sp, arms in t.items()},

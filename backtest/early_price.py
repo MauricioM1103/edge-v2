@@ -7,7 +7,9 @@ and versions are ranked on units won per two weeks at a flat 1 unit a bet, so a 
     python -m backtest.early_price luck      # sets the bar: the same ranking on made-up break-even results
     python -m backtest.early_price run       # real results
 
-Settings (how far above fair, which odds) are chosen before each 3-month period from earlier games only.
+Settings (how far above fair, which odds) are chosen before each 3-month period from earlier games only. Bets are
+scored from August 1, 2023 (backtest/window.py); the games from September 2020 on are only learned from before that.
+The first run, scored from September 2021, is in versions.csv and luck.npy.
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+from backtest import window as W  # noqa: E402
 from backtest.search import data as D, engine as E, evaluate as V  # noqa: E402
 
 OUT = os.path.join(ROOT, ".odds_cache", "early_price")
@@ -32,7 +35,8 @@ EDGES = (0.0, 0.01, 0.02, 0.03, 0.05)
 BANDS = ((1.2, 2.05), (1.2, 3.5), (1.5, 3.5), (2.05, 8.0), (1.2, 8.0))
 GRID = list(itertools.product(EDGES, BANDS))
 FIRST, STEP, MIN_BETS, DAY_BETS = 12, 3, 100, 20
-LUCK_RUNS = 200
+LUCK_RUNS, JOBS = 200, 5
+LUCK, VERSIONS = os.path.join(OUT, "luck_3y.npy"), os.path.join(OUT, "versions_3y.csv")
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,11 @@ def candidates(P, v):
     return r, bets
 
 
+def first(P):
+    """Months of games before the first test month: at least FIRST, and up to the scoring window."""
+    return max(FIRST, W.month_number(W.START) - int(P.month.min()))
+
+
 def walk(P, v, q, pl, clv):
     """Rows bet in the test periods, and the setting used in each. q is candidates(P, v)."""
     r, bets = q
@@ -86,7 +95,7 @@ def walk(P, v, q, pl, clv):
         for j, w in enumerate((x[b], x[b] ** 2, None)):
             A[j, i, 1:] = np.cumsum(np.bincount(mon[b], w, n))
     out, picks = [], []
-    for at in range(FIRST, n + STEP, STEP):
+    for at in range(first(P), n + STEP, STEP):
         at = min(at, n)
         lo, _ = E.train_months("rolling" if v.train else "expanding", v.train, 0, at)
         s, sq, c = A[:, :, at] - A[:, :, lo]
@@ -104,7 +113,7 @@ def walk(P, v, q, pl, clv):
 def fortnights(P):
     """Two-week number of every row, and how many there are from the first test month on. Quiet ones count."""
     f = P.week // 2
-    test = P.month >= P.month.min() + FIRST
+    test = P.month >= P.month.min() + first(P)
     return f - f[test].min(), int(f[test].max() - f[test].min()) + 1
 
 
@@ -129,10 +138,10 @@ def _luck(seed):
     return scores(_P, _Q, D.null_pl(_P.t, "shop", seed, _P.group), D.null_clv(_P.t, "shop", seed + 500_000, _P.group), f, n).max(0)
 
 
-def luck(jobs=8):
+def luck(jobs=JOBS):
     with ProcessPoolExecutor(jobs, initializer=_init) as ex:
         runs = np.array(list(ex.map(_luck, range(9000, 9000 + LUCK_RUNS))))
-    np.save(os.path.join(OUT, "luck.npy"), runs)
+    np.save(LUCK, runs)
     return runs
 
 
@@ -152,7 +161,7 @@ def report(P, v, i, n_fort, fort):
 
 def run():
     _init()
-    P, runs = _P, np.load(os.path.join(OUT, "luck.npy"))
+    P, runs = _P, np.load(LUCK)
     fort, n = fortnights(P)
     rows, kept = [], {}
     for v, q in _Q.items():
@@ -162,7 +171,7 @@ def run():
     t = pd.DataFrame(rows)
     t["luck_units"] = [(runs[:, 0] >= x).mean() for x in t.per_two_weeks]
     t["luck_sure"] = [(runs[:, 1] >= x).mean() for x in t.z]
-    t.sort_values("per_two_weeks", ascending=False).to_csv(os.path.join(OUT, "versions.csv"), index=False)
+    t.sort_values("per_two_weeks", ascending=False).to_csv(VERSIONS, index=False)
     return P, t, kept, runs, n
 
 
@@ -177,5 +186,8 @@ if __name__ == "__main__":
         t = t.sort_values("per_two_weeks", ascending=False)
         print(n, "two-week blocks;", len(t), "versions;", (t.units > 0).sum(), "in profit")
         print(t.head(12).round(3).to_string(index=False))
+        for v in [Version(*t.iloc[0][["market", "against", "side", "tune", "train"]])]:
+            i = np.sort(kept[v])
+            W.show(f"best: {v}", P.t.day.to_numpy(str)[i], P.shop[i], P.pl("shop")[i])
         for m, g in t.groupby("market"):
             print("\nbest", m, "\n", g.head(2).round(3).to_string(index=False))
